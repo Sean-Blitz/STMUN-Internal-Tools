@@ -39,6 +39,16 @@ def _as_bool(value) -> bool:
 def _normalize(name: str) -> str:
     return name.strip().lower()
 
+AWARD_ORDER = ["verbal", "honorable mention", "outstanding delegate", "best delegate"]
+
+def _award_sort_key(award_name: str) -> tuple[int, str]:
+    """Sort key ordering awards: Verbal, Honorable Mention, Outstanding Delegate, Best Delegate."""
+    normalized = " ".join(award_name.lower().split())
+    for index, keyword in enumerate(AWARD_ORDER):
+        if keyword in normalized:
+            return (index, normalized)
+    return (len(AWARD_ORDER), normalized)  # unknown awards go last, alphabetically
+
 def generate_all_awards_by_committee(committees_with_awards = None):
     """
     Fetches all award data from the SCVMUN API, duplicates the award slide for every
@@ -80,7 +90,7 @@ def generate_all_awards_by_committee(committees_with_awards = None):
     country_name_dict: dict[str, str] = {}
     for committee in committees_with_awards:
         committee_name = committee["committee"]
-        awards_list = committee.get("awards") or []
+        awards_list = sorted(committee.get("awards") or [], key=lambda a: _award_sort_key(a["award"]))
         if not awards_list:
             continue
 
