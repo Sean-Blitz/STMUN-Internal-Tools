@@ -17,11 +17,6 @@ from SG_Automations.Entrypoint import Todo
 #Ensure that you initialize them new every time you switch to a new school, otherwise the data will be stale and incorrect!
 from DataManager import SchoolDelegates, SchoolInformation, ConferenceInformation
 
-# ---------- CONTROLS -----------
-# For things related to the sheets, visit SheetsAPIManager.py to change the information.
-DoubleGAs = os.getenv("DOUBLE_GAs") # yes or no, depending on if there are double delegate GA's this year. Simply used to determine if the user input was correct for the number of delegates in GA.
-# -------------------------------
-
 registrationSheetURL = f"https://docs.google.com/spreadsheets/d/{registration_sheet_ID}/edit"
 
 def set_up_data(selected_school, newschool=True):
@@ -40,7 +35,7 @@ def set_up_data(selected_school, newschool=True):
     SheetsAPI.get_available_countries_and_backup_storage(ConferenceInfo)
     AssignmentsFunctions.print_data_to_terminal(SchoolInfo.region_bloc, SchoolInfo.country_preferences, SchoolInfo.security_council_preference, SchoolInfo.numdels, newschool=newschool)
     try:
-        AssignmentsFunctions.get_input_for_committee_assignment_counts(DoubleGAs, SchoolInfo)
+        AssignmentsFunctions.get_input_for_committee_assignment_counts(SchoolInfo)
     except ValueError: # here, if it is being called for adding schools, then the user inputted number does not match the number of delegates first registered. However, we pass as that does not need to be true.
         pass
     except Exception as e:

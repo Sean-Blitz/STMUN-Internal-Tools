@@ -8,8 +8,6 @@ from Infrastructure import DisplayClass
 load_dotenv()
 Display = DisplayClass()
 
-password = os.getenv("ServerPassword")
-
 """Pull every award out of the SCVMUN API.
 
 Needs `requests`; everything else is the standard library.

@@ -69,9 +69,9 @@ class SchoolInformation:
 
     def add_school(self, advisor_email, head_del_email, schoolname,
                    country_preferences, region_bloc, security_council_preference, numdels,
-                   school_address=None, city=None, state=None, zip_code=None, school_phone=None,
-                   advisor_name=None, advisor_phone=None,
-                   head_del_name=None, head_del_phone=None,
+                   school_address, city, state, zip_code, school_phone,
+                   advisor_name, advisor_phone,
+                   head_del_name, head_del_phone,
                    payment_status="unpaid", invoice_url=None):
         self.advisor_email = advisor_email
         self.head_del_email = head_del_email

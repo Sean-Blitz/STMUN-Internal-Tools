@@ -14,7 +14,7 @@ Display = DisplayClass()
 Storage = CSV()
 SecondaryStorage = AirtableAPI()
 
-def verify_committee_number_input(GA, Specialized, DoubleGAs):
+def verify_committee_number_input(GA, Specialized):
     if '\x1b' in GA:
         # keeps only the actual digits typed
         GA = ''.join(c for c in GA if c.isdigit())
@@ -22,17 +22,17 @@ def verify_committee_number_input(GA, Specialized, DoubleGAs):
         # keeps only the actual digits typed; ignores letters and ANSI escape sequences.
         Specialized = ''.join(c for c in Specialized if c.isdigit())
     GA = int(GA); Specialized = int(Specialized)
-    while DoubleGAs == "yes" and GA % 2 != 0: #if no double delegate GAs and the Display.take_text_input is odd
-        GA = Display.take_text_input("How many delegates to put in GA? Input must be even.")
-        Specialized = Display.take_text_input("How many delegates to put in Specialized?")
-        if '\x1b' in Specialized:
-            # keeps only the actual digits typed; ignores letters and ANSI escape sequences.
-            Specialized = ''.join(c for c in Specialized if c.isdigit())
-        if '\x1b' in GA:
-            # keeps only the actual digits typed
-            GA = ''.join(c for c in GA if c.isdigit())
-        GA = int(GA)
-        Specialized = int(Specialized)
+    if GA % 2 != 0:
+        Display.display("Warning: The number of delegates assigned to GA is odd. This may cause issues if they are all double delegate committees.")
+        success = False
+        while success == False:
+            try:
+                temp = Display.take_text_input("Type 'y' to continue, or the new number to edit the GA count.")
+                if temp.lower() != "y":
+                    GA = int(temp)
+                success = True
+            except ValueError:
+                Display.display("Invalid input. Please enter a valid number or 'y' to continue.")      
     return GA, Specialized
     
 def assign_committee(ConferenceInfo: ConferenceInformation, SchoolInfo: SchoolInformation, Delegates: SchoolDelegates, iterator, i, CommitteeTypeSelection):
@@ -217,10 +217,10 @@ def print_data_to_terminal(RegionBloc, CountryPrefs, SecurityCouncil, numdels, n
     if newschool == True:
         Display.display("Delegates to assign for this school:" "\033[1m" + str(numdels) + "\033[0m")
 
-def get_input_for_committee_assignment_counts(doubleGAs, SchoolInfo: SchoolInformation):
+def get_input_for_committee_assignment_counts(SchoolInfo: SchoolInformation):
     GA = Display.take_text_input("How many delegates to put in GA?")
     Specialized = Display.take_text_input("How many delegates to put in Specialized?")
-    GA, Specialized = verify_committee_number_input(GA, Specialized, doubleGAs)
+    GA, Specialized = verify_committee_number_input(GA, Specialized)
     Crisis = SchoolInfo.numdels - GA - Specialized
     if GA + Specialized > SchoolInfo.numdels:
         raise ValueError("The total number of delegates assigned to GA and Specialized exceeds the total number of delegates for the school.")
