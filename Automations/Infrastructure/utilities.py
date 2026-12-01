@@ -1,4 +1,5 @@
 import errno
+import json
 import logging
 import random
 import socket
@@ -42,6 +43,84 @@ RETRYABLE_ERRNOS = frozenset(
     getattr(errno, name) for name in _RETRYABLE_ERRNO_NAMES if hasattr(errno, name)
 )
 
+# Google APIs report short-term throttling as HTTP 403 (not 429), e.g. Drive's
+# "User rate limit exceeded" with reason userRateLimitExceeded. These 403
+# reasons are transient and should be retried after backing off.
+RETRYABLE_403_REASONS = frozenset(
+    {
+        "ratelimitexceeded",
+        "userratelimitexceeded",
+        "dailylimitexceeded",
+        "quotaexceeded",
+        "backenderror",
+        "internalerror",
+        "serviceunavailable",
+        "transienterror",
+    }
+)
+
+# Lower bound for the first backoff when the failure is an API rate limit, so we
+# don't hammer the API again immediately (Drive quotas reset per second).
+RATE_LIMIT_INITIAL_BACKOFF = 5.0
+MAX_RETRY_AFTER_SECONDS = 120.0
+
+
+def _extract_error_reasons(exc) -> set[str]:
+    """Collect lower-cased Google API error reasons, e.g. ``userRateLimitExceeded``."""
+    reasons: set[str] = set()
+
+    for detail in getattr(exc, "error_details", None) or []:
+        if isinstance(detail, dict) and detail.get("reason"):
+            reasons.add(str(detail["reason"]).lower())
+
+    if reasons:
+        return reasons
+
+    content = getattr(exc, "content", None)
+    if not content:
+        return reasons
+    try:
+        payload = json.loads(content.decode("utf-8") if isinstance(content, bytes) else content)
+    except (ValueError, AttributeError, TypeError):
+        return reasons
+
+    errors = (payload.get("error") or {}).get("errors") if isinstance(payload, dict) else None
+    for error in errors or []:
+        if isinstance(error, dict) and error.get("reason"):
+            reasons.add(str(error["reason"]).lower())
+    return reasons
+
+
+def _retry_after_seconds(exc) -> float | None:
+    """Parse a ``Retry-After`` response header (seconds form) when present."""
+    resp = getattr(exc, "resp", None)
+    header = None
+    if resp is not None:
+        try:
+            header = resp.get("retry-after")
+        except AttributeError:
+            header = None
+    if header is None:
+        return None
+    try:
+        return min(max(float(header), 0.0), MAX_RETRY_AFTER_SECONDS)
+    except (TypeError, ValueError):
+        return None
+
+
+def _is_rate_limited(exc) -> bool:
+    """True when the failure is API throttling (403 rate limit or HTTP 429)."""
+    if _extract_status_code(exc) == 429:
+        return True
+    if _extract_error_reasons(exc) & RETRYABLE_403_REASONS:
+        return True
+    # Fallback for responses that only carry the human-readable message.
+    message = str(getattr(exc, "reason", "") or exc).lower()
+    return any(
+        phrase in message
+        for phrase in ("rate limit exceeded", "quota exceeded", "too many requests")
+    )
+
 
 def _extract_status_code(exc):
     """
@@ -73,6 +152,10 @@ def is_retryable(exc) -> bool:
     are unrelated classes despite the shared name, so both must be checked.
     """
     if _extract_status_code(exc) in RETRYABLE_STATUS_CODES:
+        return True
+
+    # Google reports throttling as 403 + a rate-limit/quota reason.
+    if _extract_status_code(exc) == 403 and _is_rate_limited(exc):
         return True
 
     if isinstance(exc, (requests.ConnectionError, requests.Timeout)):
@@ -120,14 +203,20 @@ def retry_on_http_error(max_retries=4, initial_backoff=1.0, backoff_factor=2.0):
                         )
                         raise
 
+                    # Rate limits need a longer cool-off than a transient blip.
+                    wait = max(delay, RATE_LIMIT_INITIAL_BACKOFF) if _is_rate_limited(exc) else delay
+                    retry_after = _retry_after_seconds(exc)
+                    if retry_after is not None:
+                        wait = max(wait, retry_after)
+
                     # Exponential backoff + random jitter
-                    jittered_delay = delay + random.uniform(0, 0.5)
+                    jittered_delay = wait + random.uniform(0, 0.5)
                     logger.warning(
                         f"[Attempt {attempt}/{max_retries}] {func.__name__} failed ({exc!r}). "
                         f"Retrying in {jittered_delay:.2f}s..."
                     )
                     time.sleep(jittered_delay)
-                    delay *= backoff_factor
+                    delay = wait * backoff_factor
 
         return wrapper
     return decorator
