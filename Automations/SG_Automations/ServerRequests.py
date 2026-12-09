@@ -1,4 +1,5 @@
 import os
+import json
 import requests
 from urllib.parse import quote
 from dotenv import load_dotenv
@@ -8,19 +9,25 @@ from Infrastructure import DisplayClass
 load_dotenv()
 Display = DisplayClass()
 
-"""Pull every award out of the SCVMUN API.
+"""Talk to the SCVMUN API's admin routes.
 
 Needs `requests`; everything else is the standard library.
+
+Authentication: POST /api/auth/login with `Authorization: Bearer $ADMIN_API_KEY`
+returns a short-lived session token, which is then sent as a Bearer token to the
+admin routes. No browser / Turnstile step is involved.
 """
 
-import json
-import requests
-
 BASE_URL = "https://scvmun.esuhsd.org" # deployment root, no trailing slash
-ADMIN_CODE = os.getenv("ADMIN_CODE")
-ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")
-TURNSTILE_TOKEN = os.getenv("TURNSTILE_TOKEN")  # optional, for Cloudflare Turnstile; can be None
+# Long-lived admin API key from .env; the server exchanges it for a session token.
+ADMIN_API_KEY = os.getenv("ADMIN_API_KEY")
 TIMEOUT = 30 # In seconds
+LOGIN_PATH = "/api/auth/login"
+
+
+class ServerAuthError(RuntimeError):
+    """Raised when the admin API key is missing or rejected."""
+
 
 def _error_text(response):
     """The API's own {"message": ...} when it sent JSON, else a trimmed body."""
@@ -32,23 +39,31 @@ def _error_text(response):
         return body["message"]
     return (response.text or "").strip()[:200]
 
-def login_as_admin(code=ADMIN_CODE, password=ADMIN_PASSWORD, turnstile_token=TURNSTILE_TOKEN, timeout=TIMEOUT, base_url=BASE_URL):
-    if code is None:
-        code = input("What is the admin hash (i.e. username)? This is set in the application's web interface.")
-    if password is None:
-        password = input("What is the admin password? This is set in the application's web interface.")
-    base = base_url.rstrip("/")
+
+def login_as_admin(api_key=None, base_url=BASE_URL, timeout=TIMEOUT):
+    """Exchange the admin API key for a session bearer token."""
+    api_key = (api_key if api_key is not None else ADMIN_API_KEY) or ""
+    api_key = api_key.strip()
+    if not api_key:
+        raise ServerAuthError(
+            "ADMIN_API_KEY is not set. Add it to .env (see .env.example)."
+        )
+
     login = requests.post(
-        f"{base}/api/auth/login",
-        json={"hash": code, "password": password},
-        headers={"X-Turnstile-Token": turnstile_token} if turnstile_token else None,
+        f"{base_url.rstrip('/')}{LOGIN_PATH}",
+        headers={"Authorization": f"Bearer {api_key}"},
         timeout=timeout,
     )
     if login.status_code != 200:
-        raise RuntimeError(f"Login failed ({login.status_code}): {_error_text(login)}")
+        raise ServerAuthError(
+            f"Login failed ({login.status_code}): {_error_text(login)}"
+        )
 
-    token = json.loads(login.text)["token"]
+    token = (login.json() or {}).get("token")
+    if not token:
+        raise ServerAuthError("Login succeeded but the response contained no token.")
     return token
+
 
 def get_awards(base_url=BASE_URL, timeout=TIMEOUT):
     """Log in as the admin and return every stored award.
@@ -61,7 +76,7 @@ def get_awards(base_url=BASE_URL, timeout=TIMEOUT):
     base = base_url.rstrip("/")
 
     # 1. The admin routes need a bearer token, so log in first.
-    token = login_as_admin(ADMIN_CODE, ADMIN_PASSWORD, TURNSTILE_TOKEN, timeout, base_url)
+    token = login_as_admin(None, base_url, timeout)
     # 2. Read the report.
     response = requests.get(
         f"{base}/api/admin/awards",
@@ -171,7 +186,7 @@ def create_school_and_request_hashes(SchoolInfo, Delegates: SchoolDelegates, bas
     Returns {delegate_label: hash} on success, or None if the server call failed.
     """
     try:
-        token = login_as_admin(ADMIN_CODE, ADMIN_PASSWORD, TURNSTILE_TOKEN, timeout, base_url)
+        token = login_as_admin(None, base_url, timeout)
 
         SchoolInfo.payment_status = (
             Display.typing_with_pre_fill("Payment status:", "partially paid") or ""
@@ -210,7 +225,7 @@ def request_hashes_for_new_delegates(SchoolInfo, Delegates: SchoolDelegates, bas
     Returns {delegate_label: hash} on success, or None if the server call failed.
     """
     try:
-        token = login_as_admin(ADMIN_CODE, ADMIN_PASSWORD, TURNSTILE_TOKEN, timeout, base_url)
+        token = login_as_admin(None, base_url, timeout)
         hashes_payload = create_delegate_hashes(SchoolInfo, Delegates, token, base_url, timeout)
         return _hashes_to_dict(hashes_payload)
     except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
@@ -233,7 +248,7 @@ def delete_committee_delegate(committee_name, account_id, country, token=None, b
     """
     if token is None:
         try:
-            token = login_as_admin(ADMIN_CODE, ADMIN_PASSWORD, TURNSTILE_TOKEN, timeout, base_url)
+            token = login_as_admin(None, base_url, timeout)
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
             Display.display("Error: No server response. Check that the server is running and reachable.")
             return None
@@ -277,7 +292,7 @@ def _parse_assignment(assignment):
 def get_committee_detail(committee_name, token=None, base_url=BASE_URL, timeout=TIMEOUT) -> dict:
     """GET /api/admin/committees/{committee_name}; returns CommitteeDetailResponse."""
     if token is None:
-        token = login_as_admin(ADMIN_CODE, ADMIN_PASSWORD, TURNSTILE_TOKEN, timeout, base_url)
+        token = login_as_admin(None, base_url, timeout)
     response = requests.get(
         f"{base_url.rstrip('/')}{COMMITTEES_PATH}/{quote(committee_name, safe='')}",
         headers=_admin_headers(token),
@@ -298,7 +313,7 @@ def drop_delegates_for_school(school_name, delegates_to_drop, base_url=BASE_URL,
     DelegateRemovedResponse dicts, or None if anything could not be resolved/deleted.
     """
     try:
-        token = login_as_admin(ADMIN_CODE, ADMIN_PASSWORD, TURNSTILE_TOKEN, timeout, base_url)
+        token = login_as_admin(None, base_url, timeout)
     except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
         Display.display("Error: No server response. Check that the server is running and reachable.")
         return None
