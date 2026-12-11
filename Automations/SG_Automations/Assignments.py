@@ -5,7 +5,7 @@ from SG_Automations.Assignments_Sheets_Adapter import Assignments_to_Sheets, reg
 from Infrastructure import DisplayClass; Display = DisplayClass()
 from difflib import get_close_matches
 from dotenv import load_dotenv; load_dotenv()
-from SG_Automations import ServerRequests
+from SG_Automations.ServerRequests import ServerSession; server = ServerSession()
 from SG_Automations import AssignmentsFunctions
 from SG_Automations import RosterConnector
 from SG_Automations import generateSuggestions
@@ -86,7 +86,7 @@ def assign_new_schools():
         
         time.sleep(5); Display.display("Checking sheet for changes...") #pause for sheet to register changes.
         percentagesChecking = SheetsAPI.read_percentages_from_overview(ConferenceInfo)
-        hashes = ServerRequests.create_school_and_request_hashes(SchoolInfo, Delegates)
+        hashes = server.create_school_and_request_hashes(SchoolInfo, Delegates)
         if AssignmentsFunctions.percentages_match(ConferenceInfo, percentagesChecking) and hashes != None:
             Display.display("Percentages are correct.")
         else:
@@ -183,14 +183,14 @@ def add_delegates():
     percentagesChecking = SheetsAPI.read_percentages_from_overview(ConferenceInfo)
     if AssignmentsFunctions.percentages_match(ConferenceInfo, percentagesChecking):
         Display.display("Percentages are correct. Moving on to next school.")
-        hashes = ServerRequests.request_hashes_for_new_delegates(SchoolInfo, Delegates)
+        hashes = server.request_hashes_for_new_delegates(SchoolInfo, Delegates)
         Display.display(hashes)
     else:
         Display.display("Percentage error. Please check the sheet! School name placed in completed CSV.")
         Display.display(registrationSheetURL)
         cont = Display.take_text_input("Should we proceed to send new assignments to the database? (yes/no)")
         if cont == "yes":
-            hashes = ServerRequests.request_hashes_for_new_delegates(SchoolInfo, Delegates)
+            hashes = server.request_hashes_for_new_delegates(SchoolInfo, Delegates)
             Display.display(hashes)
             cont = Display.take_text_input("Proceed to add these delegates to the roster and sync with Airtable? (yes/no)")
             while cont not in ["yes", "no"]:
@@ -254,7 +254,7 @@ def drop_delegates():
 
         # Delete from the server first: if a delegate cannot be resolved/deleted, the sheet
         # is still untouched.
-        removed = ServerRequests.drop_delegates_for_school(selectedSchool, delegates_to_drop)
+        removed = server.drop_delegates_for_school(selectedSchool, delegates_to_drop)
         if removed is None:
             Display.display("No delegates were deleted on the server. The sheet was not changed.")
             sys.exit()

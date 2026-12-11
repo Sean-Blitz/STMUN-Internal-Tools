@@ -179,76 +179,49 @@ def create_delegate_hashes(SchoolInfo, Delegates: SchoolDelegates, token, base_u
     }
     return _post_admin(HASHES_PATH, payload, token, base_url, timeout)
 
-def create_school_and_request_hashes(SchoolInfo, Delegates: SchoolDelegates, base_url=BASE_URL, timeout=TIMEOUT):
-    """
-    Log in, create the school + advisor account, then mint hashes for its delegates.
+class ServerSession:
+    def __init__(self, base_url=BASE_URL, timeout=TIMEOUT):
+        self.base_url = base_url
+        self.timeout = timeout
+        self.token = login_as_admin(None, base_url, timeout)
 
-    Returns {delegate_label: hash} on success, or None if the server call failed.
-    """
-    try:
-        token = login_as_admin(None, base_url, timeout)
+    def create_school_and_request_hashes(self, SchoolInfo, Delegates: SchoolDelegates, base_url=BASE_URL, timeout=TIMEOUT,
+                                        payment_status=None, invoice_url=None):
+        """
+        Log in, create the school + advisor account, then mint hashes for its delegates.
 
-        SchoolInfo.payment_status = (
-            Display.typing_with_pre_fill("Payment status:", "partially paid") or ""
-        ).strip() or "partially paid"
-        SchoolInfo.invoice_url = (
-            Display.typing_with_pre_fill("Invoice URL (optional):", "") or ""
-        ).strip() or None
+        Pass `payment_status` / `invoice_url` to skip the interactive prompts (used by
+        bulk loaders that already read those values from a sheet); leave them as None
+        to be asked.
 
-        school = create_school(SchoolInfo, token, base_url, timeout)
-
-        advisor_hash = school.get("advisor_hash")
-        if advisor_hash:
-            Display.display(f"School created. Advisor hash: {advisor_hash}")
-        else:
-            Display.display(
-                f"School created (id={school.get('id')}, name={school.get('name')}). "
-                "No advisor hash returned."
-            )
-
-        hashes_payload = create_delegate_hashes(SchoolInfo, Delegates, token, base_url, timeout)
-        return _hashes_to_dict(hashes_payload)
-    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
-        Display.display("Error: No server response. Check that the server is running and reachable.")
-        return None
-    except requests.exceptions.RequestException as e:
-        Display.display(f"Error communicating with server: {e}")
-        return None
-    except RuntimeError as e:
-        Display.display(f"Server error: {e}")
-        return None
-
-def request_hashes_for_new_delegates(SchoolInfo, Delegates: SchoolDelegates, base_url=BASE_URL, timeout=TIMEOUT):
-    """
-    Log in and mint hashes for delegates added to an existing school.
-
-    Returns {delegate_label: hash} on success, or None if the server call failed.
-    """
-    try:
-        token = login_as_admin(None, base_url, timeout)
-        hashes_payload = create_delegate_hashes(SchoolInfo, Delegates, token, base_url, timeout)
-        return _hashes_to_dict(hashes_payload)
-    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
-        Display.display("Error: No server response. Check that the server is running and reachable.")
-        return None
-    except requests.exceptions.RequestException as e:
-        Display.display(f"Error communicating with server: {e}")
-        return None
-    except RuntimeError as e:
-        Display.display(f"Server error: {e}")
-        return None
-
-def delete_committee_delegate(committee_name, account_id, country, token=None, base_url=BASE_URL, timeout=TIMEOUT):
-    """
-    Remove one committee delegate. If `token` is not given, log in first.
-
-    Calls DELETE /api/admin/committees/{committee_name}/delegates/{account_id}
-    with confirm set to the delegate's current country. Returns the
-    DelegateRemovedResponse dict, or None on failure.
-    """
-    if token is None:
+        Returns {delegate_label: hash} on success, or None if the server call failed.
+        """
         try:
-            token = login_as_admin(None, base_url, timeout)
+            if payment_status is None:
+                payment_status = (
+                    Display.typing_with_pre_fill("Payment status:", "partially paid") or ""
+                ).strip() or "partially paid"
+            SchoolInfo.payment_status = payment_status
+
+            if invoice_url is None:
+                invoice_url = (
+                    Display.typing_with_pre_fill("Invoice URL (optional):", "") or ""
+                ).strip() or None
+            SchoolInfo.invoice_url = invoice_url
+
+            school = create_school(SchoolInfo, self.token, base_url, timeout)
+
+            advisor_hash = school.get("advisor_hash")
+            if advisor_hash:
+                Display.display(f"School created. Advisor hash: {advisor_hash}")
+            else:
+                Display.display(
+                    f"School created (id={school.get('id')}, name={school.get('name')}). "
+                    "No advisor hash returned."
+                )
+
+            hashes_payload = create_delegate_hashes(SchoolInfo, Delegates, self.token, base_url, timeout)
+            return _hashes_to_dict(hashes_payload)
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
             Display.display("Error: No server response. Check that the server is running and reachable.")
             return None
@@ -259,111 +232,128 @@ def delete_committee_delegate(committee_name, account_id, country, token=None, b
             Display.display(f"Server error: {e}")
             return None
 
-    try:
-        account_id = int(account_id)
-    except (TypeError, ValueError):
-        Display.display(f"Invalid account ID for {committee_name}/{country}: {account_id!r}")
-        return None
+    def request_hashes_for_new_delegates(self, SchoolInfo, Delegates: SchoolDelegates, base_url=BASE_URL, timeout=TIMEOUT):
+        """
+        Log in and mint hashes for delegates added to an existing school.
 
-    try:
-        response = requests.delete(
-            f"{base_url.rstrip('/')}{COMMITTEES_PATH}/{quote(committee_name, safe='')}/delegates/{account_id}",
-            params={"confirm": country},
-            headers=_admin_headers(token),
+        Returns {delegate_label: hash} on success, or None if the server call failed.
+        """
+        try:
+            hashes_payload = create_delegate_hashes(SchoolInfo, Delegates, self.token, base_url, timeout)
+            return _hashes_to_dict(hashes_payload)
+        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
+            Display.display("Error: No server response. Check that the server is running and reachable.")
+            return None
+        except requests.exceptions.RequestException as e:
+            Display.display(f"Error communicating with server: {e}")
+            return None
+        except RuntimeError as e:
+            Display.display(f"Server error: {e}")
+            return None
+
+    def delete_committee_delegate(self, committee_name, account_id, country, base_url=BASE_URL, timeout=TIMEOUT):
+        """
+        Remove one committee delegate. If `token` is not given, log in first.
+
+        Calls DELETE /api/admin/committees/{committee_name}/delegates/{account_id}
+        with confirm set to the delegate's current country. Returns the
+        DelegateRemovedResponse dict, or None on failure.
+        """
+
+        try:
+            account_id = int(account_id)
+        except (TypeError, ValueError):
+            Display.display(f"Invalid account ID for {committee_name}/{country}: {account_id!r}")
+            return None
+
+        try:
+            response = requests.delete(
+                f"{base_url.rstrip('/')}{COMMITTEES_PATH}/{quote(committee_name, safe='')}/delegates/{account_id}",
+                params={"confirm": country},
+                headers=_admin_headers(self.token),
+                timeout=timeout,
+            )
+            if response.status_code != 200:
+                Display.display(f"Could not delete delegate ({response.status_code}): {_error_text(response)}")
+                return None
+            return response.json()
+        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
+            Display.display("Error: No server response. Check that the server is running and reachable.")
+            return None
+        except requests.exceptions.RequestException as e:
+            Display.display(f"Error communicating with server: {e}")
+            return None
+    
+    @staticmethod    
+    def _parse_assignment(assignment):
+        """'France (DISEC)' -> ('France', 'DISEC')."""
+        if "(" not in assignment or not assignment.rstrip().endswith(")"):
+            raise ValueError(f"Expected 'Country (Committee)', got {assignment!r}")
+        country, committee = assignment.rsplit(" (", 1)
+        return country.strip(), committee[:-1].strip()
+
+    def get_committee_detail(self, committee_name, base_url=BASE_URL, timeout=TIMEOUT) -> dict:
+        """GET /api/admin/committees/{committee_name}; returns CommitteeDetailResponse."""
+        response = requests.get(
+            f"{base_url.rstrip('/')}{COMMITTEES_PATH}/{quote(committee_name, safe='')}",
+            headers=_admin_headers(self.token),
             timeout=timeout,
         )
         if response.status_code != 200:
-            Display.display(f"Could not delete delegate ({response.status_code}): {_error_text(response)}")
-            return None
+            raise RuntimeError(
+                f"GET /api/admin/committees/{committee_name} failed ({response.status_code}): {_error_text(response)}"
+            )
         return response.json()
-    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
-        Display.display("Error: No server response. Check that the server is running and reachable.")
-        return None
-    except requests.exceptions.RequestException as e:
-        Display.display(f"Error communicating with server: {e}")
-        return None
-def _parse_assignment(assignment):
-    """'France (DISEC)' -> ('France', 'DISEC')."""
-    if "(" not in assignment or not assignment.rstrip().endswith(")"):
-        raise ValueError(f"Expected 'Country (Committee)', got {assignment!r}")
-    country, committee = assignment.rsplit(" (", 1)
-    return country.strip(), committee[:-1].strip()
 
-def get_committee_detail(committee_name, token=None, base_url=BASE_URL, timeout=TIMEOUT) -> dict:
-    """GET /api/admin/committees/{committee_name}; returns CommitteeDetailResponse."""
-    if token is None:
-        token = login_as_admin(None, base_url, timeout)
-    response = requests.get(
-        f"{base_url.rstrip('/')}{COMMITTEES_PATH}/{quote(committee_name, safe='')}",
-        headers=_admin_headers(token),
-        timeout=timeout,
-    )
-    if response.status_code != 200:
-        raise RuntimeError(
-            f"GET /api/admin/committees/{committee_name} failed ({response.status_code}): {_error_text(response)}"
-        )
-    return response.json()
+    def drop_delegates_for_school(self, school_name, delegates_to_drop, base_url=BASE_URL, timeout=TIMEOUT):
+        """
+        Resolve each 'Country (Committee)' assignment to a server delegate and delete it.
 
-def drop_delegates_for_school(school_name, delegates_to_drop, base_url=BASE_URL, timeout=TIMEOUT):
-    """
-    Resolve each 'Country (Committee)' assignment to a server delegate and delete it.
+        All committee lookups and delegate matches are resolved before the first DELETE,
+        so a bad assignment cannot delete half the list. Returns the list of
+        DelegateRemovedResponse dicts, or None if anything could not be resolved/deleted.
+        """
 
-    All committee lookups and delegate matches are resolved before the first DELETE,
-    so a bad assignment cannot delete half the list. Returns the list of
-    DelegateRemovedResponse dicts, or None if anything could not be resolved/deleted.
-    """
-    try:
-        token = login_as_admin(None, base_url, timeout)
-    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
-        Display.display("Error: No server response. Check that the server is running and reachable.")
-        return None
-    except requests.exceptions.RequestException as e:
-        Display.display(f"Error communicating with server: {e}")
-        return None
-    except RuntimeError as e:
-        Display.display(f"Server error: {e}")
-        return None
+        committee_cache = {}
+        used_account_ids = set()
+        resolved = []
 
-    committee_cache = {}
-    used_account_ids = set()
-    resolved = []
-
-    for assignment in delegates_to_drop:
-        try:
-            country, committee = _parse_assignment(assignment)
-        except ValueError as e:
-            Display.display(str(e))
-            return None
-
-        if committee not in committee_cache:
+        for assignment in delegates_to_drop:
             try:
-                committee_cache[committee] = get_committee_detail(committee, token, base_url, timeout)
-            except (RuntimeError, requests.exceptions.RequestException) as e:
-                Display.display(f"Could not load committee '{committee}': {e}")
+                country, committee = self._parse_assignment(assignment)
+            except ValueError as e:
+                Display.display(str(e))
                 return None
 
-        entries = committee_cache[committee].get("delegates") or []
-        match = next(
-            (
-                entry for entry in entries
-                if entry.get("account_id") is not None
-                and entry["account_id"] not in used_account_ids
-                and str(entry.get("school_name", "")).strip().lower() == school_name.strip().lower()
-                and str(entry.get("country", "")).strip().lower() == country.strip().lower()
-            ),
-            None,
-        )
-        if match is None:
-            Display.display(f"No server delegate found for '{assignment}' at '{school_name}'.")
-            return None
+            if committee not in committee_cache:
+                try:
+                    committee_cache[committee] = self.get_committee_detail(committee, base_url, timeout)
+                except (RuntimeError, requests.exceptions.RequestException) as e:
+                    Display.display(f"Could not load committee '{committee}': {e}")
+                    return None
 
-        used_account_ids.add(match["account_id"])
-        resolved.append((committee, country, match["account_id"]))
+            entries = committee_cache[committee].get("delegates") or []
+            match = next(
+                (
+                    entry for entry in entries
+                    if entry.get("account_id") is not None
+                    and entry["account_id"] not in used_account_ids
+                    and str(entry.get("school_name", "")).strip().lower() == school_name.strip().lower()
+                    and str(entry.get("country", "")).strip().lower() == country.strip().lower()
+                ),
+                None,
+            )
+            if match is None:
+                Display.display(f"No server delegate found for '{assignment}' at '{school_name}'.")
+                return None
 
-    removed = []
-    for committee, country, account_id in resolved:
-        result = delete_committee_delegate(committee, account_id, country, token, base_url, timeout)
-        if result is None:
-            return None
-        removed.append(result)
-    return removed
+            used_account_ids.add(match["account_id"])
+            resolved.append((committee, country, match["account_id"]))
+
+        removed = []
+        for committee, country, account_id in resolved:
+            result = self.delete_committee_delegate(committee, account_id, country, base_url, timeout)
+            if result is None:
+                return None
+            removed.append(result)
+        return removed
