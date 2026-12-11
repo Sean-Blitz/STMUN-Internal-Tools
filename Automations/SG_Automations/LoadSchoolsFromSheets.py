@@ -87,6 +87,8 @@ CONFIRM_EACH_SCHOOL = True     # ask yes/no per school (no/all/quit also accepte
 
 SPREADSHEET_ID_RE = re.compile(r"/spreadsheets/d/([A-Za-z0-9_-]+)")
 GID_RE = re.compile(r"[#&?]gid=(\d+)")
+# Grid cells carry smart chips / inserted links that values.get flattens to text.
+GRID_FIELDS = "sheets(data(startRow,startColumn,rowData(values(chipRuns,hyperlink))))"
 
 
 # ----------------------------------------------------------------------
@@ -182,6 +184,62 @@ def _read_block(sheets, spreadsheet_id, tab, start_row):
     return result.get("values", [])
 
 
+def _cell_uri(cell):
+    """The URL behind a smart chip (rich link) or an inserted hyperlink, if any."""
+    for run in cell.get("chipRuns") or []:
+        rich_link = (run.get("chip") or {}).get("richLinkProperties") or {}
+        uri = str(rich_link.get("uri") or "").strip()
+        if uri:
+            return uri
+    return str(cell.get("hyperlink") or "").strip() or None
+
+
+def _read_block_with_links(sheets, spreadsheet_id, tab, start_row):
+    """Like _read_block, but replaces chipped/linked cells with their URL.
+
+    values.get() returns only the chip's display text ("Roster"), so the grid
+    data is fetched as well and any chip/hyperlink URL is substituted in place.
+    """
+    rows = [list(row) for row in _read_block(sheets, spreadsheet_id, tab, start_row)]
+    if not rows:
+        return rows
+
+    try:
+        response = sheets.service.spreadsheets().get(
+            spreadsheetId=spreadsheet_id,
+            ranges=[f"{tab}!A{start_row}:ZZ"],
+            includeGridData=True,
+            fields=GRID_FIELDS,
+        ).execute()
+    except Exception as exc:
+        Display.display(
+            f"Warning: could not read smart chips/links from '{tab}' ({exc}); "
+            "falling back to plain cell text."
+        )
+        return rows
+
+    # (1-based row, 0-based column) -> URL
+    link_cells = {}
+    for sheet in response.get("sheets", []):
+        for grid in sheet.get("data", []):
+            first_row = grid.get("startRow", 0)
+            first_column = grid.get("startColumn", 0)
+            for row_offset, row_data in enumerate(grid.get("rowData", []) or []):
+                for column_offset, cell in enumerate(row_data.get("values", []) or []):
+                    uri = _cell_uri(cell)
+                    if uri:
+                        link_cells[(first_row + row_offset + 1, first_column + column_offset)] = uri
+
+    last_row = start_row + len(rows) - 1
+    for (row_number, column_index), uri in link_cells.items():
+        if start_row <= row_number <= last_row:
+            row = rows[row_number - start_row]
+            while len(row) <= column_index:
+                row.append("")
+            row[column_index] = uri
+    return rows
+
+
 def _column_index(sheets, column_letter):
     """'A' -> 0, 'B' -> 1, ... 'AA' -> 26."""
     _, col = sheets.a1_to_rowcol(f"{column_letter.upper()}1")
@@ -259,7 +317,9 @@ def read_todo_map(sheets, spreadsheet_id, controls):
     invoice_indexes = [
         _column_index(sheets, letter) for letter in controls["todo_invoice_columns"]
     ]
-    rows = _read_block(sheets, spreadsheet_id, controls["todo_tab"], controls["todo_start_row"])
+    rows = _read_block_with_links(
+        sheets, spreadsheet_id, controls["todo_tab"], controls["todo_start_row"]
+    )
 
     todo_map = {}
     for raw_row in rows:

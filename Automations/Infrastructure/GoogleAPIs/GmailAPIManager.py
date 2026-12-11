@@ -1,4 +1,5 @@
 import base64
+from email.message import EmailMessage
 from .GoogleAPIsManager import GoogleAPIs
 from googleapiclient.discovery import build
 from ..utilities import retry_on_http_error
@@ -107,3 +108,30 @@ class GmailAPI(GoogleAPIs):
         messages = results.get("messages", [])
 
         return [msg["id"] for msg in messages]
+    @retry_on_http_error()
+    def create_draft(self, to: str, subject: str, body: str, cc: str = None, bcc: str = None) -> dict:
+        """
+        Creates a plain-text Gmail draft and returns the Draft resource.
+
+        Use the returned draft's "id" with send_draft() to send it.
+        """
+        message = EmailMessage()
+        message["To"] = to
+        message["Subject"] = subject
+        if cc:
+            message["Cc"] = cc
+        if bcc:
+            message["Bcc"] = bcc
+        message.set_content(body)
+
+        raw = base64.urlsafe_b64encode(message.as_bytes()).decode("ascii")
+        return self.service.users().drafts().create(
+            userId="me", body={"message": {"raw": raw}}
+        ).execute()
+
+    @retry_on_http_error()
+    def send_draft(self, draft_id: str) -> dict:
+        """Sends an existing draft (which removes it from the drafts folder)."""
+        return self.service.users().drafts().send(
+            userId="me", body={"id": draft_id}
+        ).execute()

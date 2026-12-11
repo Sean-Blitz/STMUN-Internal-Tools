@@ -91,3 +91,33 @@ class DocAPI(GoogleAPIs):
             documentId=document_id,
             body={"requests": requests}
         ).execute()
+    @retry_on_http_error()
+    def get_document_content(self, document_id: str) -> dict:
+        """
+        Reads a Google Doc as plain text for templating (e.g. mail merge).
+
+        Returns:
+            dict: {"title": str, "text": str}. Paragraphs keep their line breaks;
+                table rows are flattened as "cell | cell | cell".
+        """
+        document = self.docs_service.documents().get(documentId=document_id).execute()
+        return {
+            "title": document.get("title", "") or "",
+            "text": self._extract_document_text(document.get("body", {}).get("content", [])),
+        }
+
+    @staticmethod
+    def _extract_document_text(content: list) -> str:
+        """Concatenates the text runs of a Doc's body content, including tables."""
+        pieces = []
+        for element in content or []:
+            if "paragraph" in element:
+                for run in element["paragraph"].get("elements", []) or []:
+                    pieces.append(run.get("textRun", {}).get("content", ""))
+            elif "table" in element:
+                for row in element["table"].get("tableRows", []) or []:
+                    cell_texts = []
+                    for cell in row.get("tableCells", []) or []:
+                        cell_texts.append(DocAPI._extract_document_text(cell.get("content", [])).strip())
+                    pieces.append(" | ".join(cell_texts) + "\n")
+        return "".join(pieces)
