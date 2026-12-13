@@ -184,6 +184,10 @@ class ServerSession:
         self.base_url = base_url
         self.timeout = timeout
         self.token = login_as_admin(None, base_url, timeout)
+        # Populated by create_school_and_request_hashes() from the SchoolEntry the
+        # server returns; consumed by the roster email draft ({{HASH}} placeholder).
+        self.last_advisor_hash = None
+        self.last_school = None
 
     def create_school_and_request_hashes(self, SchoolInfo, Delegates: SchoolDelegates, base_url=BASE_URL, timeout=TIMEOUT,
                                         payment_status=None, invoice_url=None):
@@ -195,7 +199,11 @@ class ServerSession:
         to be asked.
 
         Returns {delegate_label: hash} on success, or None if the server call failed.
+        The created SchoolEntry's advisor hash is kept on the session as
+        ``last_advisor_hash`` (and the whole entry as ``last_school``).
         """
+        self.last_advisor_hash = None
+        self.last_school = None
         try:
             if payment_status is None:
                 payment_status = (
@@ -210,8 +218,10 @@ class ServerSession:
             SchoolInfo.invoice_url = invoice_url
 
             school = create_school(SchoolInfo, self.token, base_url, timeout)
+            self.last_school = school
 
             advisor_hash = school.get("advisor_hash")
+            self.last_advisor_hash = advisor_hash
             if advisor_hash:
                 Display.display(f"School created. Advisor hash: {advisor_hash}")
             else:

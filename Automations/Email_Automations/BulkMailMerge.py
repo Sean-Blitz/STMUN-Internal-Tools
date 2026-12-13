@@ -50,7 +50,7 @@ DOC_ID = ""
 SUBJECT_TEMPLATE = ""
 
 # Behaviour:
-DRY_RUN = False            # True = preview everything, create/send nothing
+DRY_RUN = True            # True = preview everything, create/send nothing
 PREVIEW_BODY_LINES = 0     # 0 = show the whole body
 SEND_DELAY_SECONDS = 0.0   # pause between sends in "send all"
 # ======================================================================

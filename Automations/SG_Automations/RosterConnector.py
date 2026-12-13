@@ -100,9 +100,13 @@ def find_existing_school_roster_ID(schoolname: str):
 
     return school_roster_ID
 
-def draft_email_for_school_and_share_roster(schoolname: str, advisorEmail, HeadDelegateEmail, roster_ID: str, this_year_folder_ID: str):
+def draft_email_for_school_and_share_roster(schoolname: str, advisorEmail, HeadDelegateEmail, roster_ID: str,
+                                            this_year_folder_ID: str, advisor_hash=None):
     """
     Drafts an email in Google Docs by replacing placeholders. Adds a new Google Docs file.
+
+    `advisor_hash` fills the template's {{HASH}} placeholder. When the server did
+    not return one, the placeholder is left blank and the user is warned.
     """
     if email_template_ID is None:
         raise RuntimeError("Email template ID not found in environment variables.")
@@ -111,13 +115,21 @@ def draft_email_for_school_and_share_roster(schoolname: str, advisorEmail, HeadD
     if new_email_doc_ID is None:
         raise RuntimeError(f"Could not copy email draft for school '{schoolname}'.")
 
+    if not advisor_hash:
+        Display.display(
+            "WARNING: no advisor hash came back from the server, so {{HASH}} will be "
+            "left blank in this email draft. Check the server response and fill it in "
+            "manually before sending."
+        )
+
     # Replace placeholders in the new email document
     replacements = {
         "{{SCHOOL_NAME}}": schoolname,
         "{{ADVISOR_EMAIL}}": advisorEmail,
         "{{HEAD_DELEGATE_EMAIL}}": HeadDelegateEmail,
         "{{ROSTER_LINK}}": f"https://docs.google.com/spreadsheets/d/{roster_ID}",
-        "{{FOLDER_LINK}}": f"https://drive.google.com/drive/folders/{this_year_folder_ID}"
+        "{{FOLDER_LINK}}": f"https://drive.google.com/drive/folders/{this_year_folder_ID}",
+        "{{HASH}}": advisor_hash or "",
     }
     Docs.fill_doc_placeholders_from_dictionary(new_email_doc_ID, replacements)
 
