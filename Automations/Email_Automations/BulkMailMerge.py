@@ -11,9 +11,14 @@ names it.
 Flow per email: create the draft, show it (to / subject / body), then choose
 send, keep as draft, send all remaining, or quit.
 
+With SEND_HTML on, the template is exported from Drive as HTML so bold, italics,
+colors, lists, tables and links survive into the email; a plain-text part is
+built from the Doc's text for clients that cannot render HTML.
+
 All locations and behaviours are controlled by the block below.
 """
 
+import html
 import re
 import sys
 import time
@@ -27,7 +32,7 @@ for _path in (str(AUTOMATIONS_DIR), str(SG_DIR)):
         sys.path.insert(0, _path)
 
 from dotenv import load_dotenv; load_dotenv()
-from Infrastructure import DisplayClass, SheetAPI, DocAPI, GmailAPI
+from Infrastructure import DisplayClass, SheetAPI, DocAPI, DriveAPI, GmailAPI
 
 Display = DisplayClass()
 
@@ -50,7 +55,9 @@ DOC_ID = ""
 SUBJECT_TEMPLATE = ""
 
 # Behaviour:
-DRY_RUN = True            # True = preview everything, create/send nothing
+SEND_HTML = True           # keep the Doc's formatting (bold, lists, links, tables)
+EXPAND_TO_FULL_WIDTH = True  # strip the Doc export's 468pt max-width / 72pt padding
+DRY_RUN = False            # True = preview everything, create/send nothing
 PREVIEW_BODY_LINES = 0     # 0 = show the whole body
 SEND_DELAY_SECONDS = 0.0   # pause between sends in "send all"
 # ======================================================================
@@ -163,7 +170,48 @@ def render(text, values):
     return text
 
 
-def build_emails(headers, rows, recipient_index, document, subject_template):
+DOC_EXPORT_WIDTH_PT = 468.0  # Google Docs' default page width, baked into the export
+
+
+def widen_html(html_text):
+    """Undoes the Doc export's page formatting so the email spans the whole width.
+
+    Drive's HTML export uses <body style="max-width:468pt;padding:72pt ...">, which
+    Gmail honours, making the message look like a narrow page. Fixed-pt table
+    widths are converted to the same proportions in percent.
+    """
+    def fix_body(match):
+        tag = match.group(0)
+        tag = re.sub(r"max-width:\s*[\d.]+pt", "max-width:none", tag)
+        tag = re.sub(r"padding:\s*72pt( 72pt){3}", "padding:0", tag)
+        if "width:100%" not in tag:
+            tag = tag.replace("<body", '<body style="width:100%"', 1) if 'style="' not in tag else tag.replace('style="', 'style="width:100%;', 1)
+        return tag
+
+    html_text = re.sub(r"<body\b[^>]*>", fix_body, html_text, count=1)
+
+    def fix_style(match):
+        style = match.group(0)
+        return re.sub(
+            r"width:\s*([\d.]+)pt",
+            lambda m: f"width:{float(m.group(1)) / DOC_EXPORT_WIDTH_PT * 100:.2f}%",
+            style,
+        )
+
+    return re.sub(r'style="[^"]*"', fix_style, html_text)
+
+
+def escape_values(values):
+    """HTML-escapes each sheet value and keeps its line breaks."""
+    return {
+        placeholder: html.escape(value).replace("\n", "<br>")
+        for placeholder, value in values.items()
+        if placeholder
+    }
+
+
+def build_emails(headers, rows, recipient_index, document, subject_template,
+                 html_template=None):
     """One dict per sendable row; invalid recipient rows are skipped with a warning."""
     template_text = document["text"]
     base_subject = subject_template or document.get("title") or ""
@@ -178,6 +226,7 @@ def build_emails(headers, rows, recipient_index, document, subject_template):
             continue
 
         body = render(template_text, fields)
+        html_body = render(html_template, escape_values(fields)) if html_template else None
         subject = render(base_subject, fields).strip() or "(no subject)"
         leftover = sorted(set(PLACEHOLDER_RE.findall(body)))
         if leftover:
@@ -185,7 +234,10 @@ def build_emails(headers, rows, recipient_index, document, subject_template):
                 f"Warning: row {row_number} still has placeholder(s) with no column: "
                 f"{', '.join(leftover)}"
             )
-        emails.append({"row": row_number, "to": to, "subject": subject, "body": body})
+        emails.append({
+            "row": row_number, "to": to, "subject": subject,
+            "body": body, "html": html_body,
+        })
 
     return emails, skipped
 
@@ -222,7 +274,9 @@ def ask_action():
 
 
 def create_draft(gmail, email):
-    draft = gmail.create_draft(email["to"], email["subject"], email["body"])
+    draft = gmail.create_draft(
+        email["to"], email["subject"], email["body"], html_body=email.get("html")
+    )
     email["draft_id"] = draft.get("id")
     Display.display(f"Draft created (id={email['draft_id']}).")
     return email["draft_id"] is not None
@@ -240,6 +294,19 @@ def main():
     Document = DocAPI()
     document = Document.get_document_content(controls["doc_id"])
 
+    html_template = None
+    if SEND_HTML:
+        try:
+            html_template = DriveAPI().export_document_as_html(controls["doc_id"])
+            if EXPAND_TO_FULL_WIDTH:
+                html_template = widen_html(html_template)
+            Display.display("Template exported as HTML; formatting will be preserved.")
+        except Exception as exc:
+            Display.display(
+                f"Warning: could not export the Doc as HTML ({exc}); "
+                "falling back to a plain-text email."
+            )
+
     Display.display(
         f"Read {len(rows)} data row(s); placeholders: "
         f"{', '.join(header for header in headers if header) or '<none>'}"
@@ -247,7 +314,8 @@ def main():
     Display.display(f"Recipient column: {headers[recipient_index]!r}")
 
     emails, skipped = build_emails(
-        headers, rows, recipient_index, document, controls["subject_template"]
+        headers, rows, recipient_index, document, controls["subject_template"],
+        html_template=html_template,
     )
     if not emails:
         raise SystemExit("No sendable rows found (all recipients were empty or invalid).")

@@ -32,6 +32,22 @@ class DriveAPI(GoogleAPIs):
         self.service = build('drive', 'v3', credentials=creds)
 
     @retry_on_http_error()
+    def export_document_as_html(self, document_id: str) -> str:
+        """
+        Exports a Google Doc as HTML (formatting, lists, tables and links preserved).
+
+        The Docs API has no HTML output; Drive's export endpoint is the supported
+        way to render a Doc as HTML. Images come back as links to Google-hosted
+        copies, so an HTML email still needs network access to show them.
+        """
+        data = self.service.files().export_media(
+            fileId=document_id, mimeType="text/html"
+        ).execute()
+        if isinstance(data, bytes):
+            return data.decode("utf-8")
+        return str(data)
+
+    @retry_on_http_error()
     def create_drive_folder(self, name, mime_type, parent_id=None):
         """
         Creates a folder (or any Drive file type).
