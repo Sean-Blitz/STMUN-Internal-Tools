@@ -13,17 +13,23 @@ from SG_Automations import ServerRequests
 from SG_Automations.Assignments import Display
 from Infrastructure import TodoList
 from SG_Automations import Awards
+from SG_Automations import LoadSchoolsFromSheets
+from SG_Automations import Verification
 Todo = TodoList()
 
 def main():
-    options = ["Assignments", "Awards", "Exit"]
+    options = ["Assignments", "Awards", "Storage","Exit"]
     menu_action = Display.select_option_with_pointer(options, "Welcome to the SCVMUN Board Command Line Interface! Please select an option.", "SCVMUN CLI")
 
     if menu_action == "Assignments":
-        options = ["Assign New Schools", "Add Delegates to a School", "Drop Delegates from a School"]
+        options = ["Assign New Schools", "Load Schools from Sheets", "Add Delegates to a School", "Drop Delegates from a School"]
         action = Display.select_option_with_pointer(options, "Great! Select the specific option.", "SCVMUN CLI - Assignments Menu")
         if action == "Assign New Schools":
             Assignments.assign_new_schools()
+        elif action == "Load Schools from Sheets":
+            # Bulk-create schools + delegate hashes from the school sheet and each
+            # school's delegate sheet. Previews every school before pushing.
+            LoadSchoolsFromSheets.main()
         elif action == "Add Delegates to a School":
             Assignments.add_delegates()
         elif action == "Drop Delegates from a School":
@@ -39,6 +45,15 @@ def main():
         elif action == "View committee award submission status":
             Awards.view_committee_award_submission_status()
             # Function to request awards, and display which committees have submitted awards and which have not.
+
+    elif menu_action == "Storage":
+        options = ["Check Storage Integrity"]
+        action = Display.select_option_with_pointer(options, "Great! Select the specific option.", "SCVMUN CLI - Storage Menu")
+
+        if action == "Check Storage Integrity":
+            # Function to check if all data in distributed system is uniform and consistent. If not, display differences.
+            Verification.verify_integrity_of_assignments()
+            
 
     elif menu_action == "Exit":
         Display.display("Exiting the SCVMUN CLI. Goodbye!")

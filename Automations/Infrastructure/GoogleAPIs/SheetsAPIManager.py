@@ -201,16 +201,17 @@ class SheetAPI(GoogleAPIs):
     def get_column_odd_cells_data(self, sheet_id, sheet_name, column_letter, start_row) -> list:
         """
         Reads down a column until the first blank cell on an odd physical row.
-        Blank cells on even rows are preserved as "" so indices stay aligned.
+        Every even row is returned as "" so list indices stay aligned with physical
+        rows; even rows hold paired data (e.g. delegate counts), not school names.
         """
         collected_data = []
         for i, row in enumerate(self._read_column(sheet_id, sheet_name, column_letter, start_row)):
             current_spreadsheet_row = start_row + i
-            if not row or not str(row[0]).strip():
-                if current_spreadsheet_row % 2 != 0:
-                    break
+            if current_spreadsheet_row % 2 == 0:
                 collected_data.append("")
                 continue
+            if not row or not str(row[0]).strip():
+                break
             collected_data.append(row[0])
         return collected_data
 

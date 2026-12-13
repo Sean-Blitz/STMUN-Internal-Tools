@@ -394,7 +394,7 @@ def sync_with_secondary_storage(SchoolInfo: SchoolInformation, Delegates: School
     and updates the 'Country' text field via REST API.
     """
     base_id = os.getenv("AirtableBaseID")
-    table_name = os.getenv("AirtableTableName")
+    table_name = os.getenv("DELEGATES_TABLE_NAME")
     if base_id is None or table_name is None:
         raise RuntimeError("Airtable base ID or table name not set in environment variables.")
 

@@ -138,7 +138,7 @@ class AirtableAPI:
 
         return records[0]["id"]
 
-    def get_all_records(self, base_id: str, table_name: str, fields: list = None):
+    def get_all_records(self, base_id: str, table_name: str, fields: list | None = None):
         """
         Fetches every record from an Airtable table
 
@@ -150,7 +150,7 @@ class AirtableAPI:
             fields (list, optional): Only fetch these field names
 
         Returns:
-            list: Every record, in the current order given by airable
+            list: Every record, in the current order given by airtable
         """
         url = f"https://api.airtable.com/v0/{base_id}/{quote(str(table_name), safe='')}"
         headers = {"Authorization": f"Bearer {self.api_token}"}
