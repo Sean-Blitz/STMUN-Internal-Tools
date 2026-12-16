@@ -33,7 +33,6 @@ SHEET_RANGE = "Sheet1!A:C"
 OUTPUT_FOLDER_ID = "1U2U7CltjpLoVF0KtIL1nK_9WknKCxZaO"
 
 
-SHARE_WITH_EMAILS = []        # claude function it added 
 ANYONE_WITH_LINK = True      # anyone with the link can access
 
 """ Slide template uses pythonic indexing 
@@ -195,14 +194,6 @@ def build_slides(slides, deck_id, delegates):
 
 """ shares the deck"""
 def share_deck(drive, deck_id):
-    """Apply sharing settings and return the link to the deck."""
-    for email in SHARE_WITH_EMAILS: # extra claude function, if we only needed specific emails
-        drive.permissions().create(
-            fileId=deck_id,
-            body={"type": "user", "role": "writer", "emailAddress": email},
-            sendNotificationEmail=False,
-        ).execute()
-
     if ANYONE_WITH_LINK:
         drive.permissions().create(
             fileId=deck_id, body={"type": "anyone", "role": "reader"}
