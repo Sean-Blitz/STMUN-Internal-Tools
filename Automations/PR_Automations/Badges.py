@@ -120,7 +120,7 @@ def delegates_for_school(roster, school_input):
 
 """Copy the slide's template in Drive and return the new deck"""
 def copy_template(drive, school):
-    body = {"name": f"SCVMUN LV Badges - {school}"} # set the title of the slide to the school's name 
+    body = {"name": f"SCVMUN LVI Badges - {school}"} # set the title of the slide to the school's name 
     if OUTPUT_FOLDER_ID:
         body["parents"] = [OUTPUT_FOLDER_ID]  # puts the copy in the folder
     copy = drive.files().copy(fileId=TEMPLATE_ID, body=body).execute()
