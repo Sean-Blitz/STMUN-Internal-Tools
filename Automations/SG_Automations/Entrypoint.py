@@ -9,7 +9,6 @@ AUTOMATIONS_DIR = Path(__file__).resolve().parent.parent
 if str(AUTOMATIONS_DIR) not in sys.path:
     sys.path.insert(0, str(AUTOMATIONS_DIR))
 from SG_Automations import Assignments
-from SG_Automations import ServerRequests
 from SG_Automations.Assignments import Display
 from Infrastructure import TodoList
 from SG_Automations import Awards

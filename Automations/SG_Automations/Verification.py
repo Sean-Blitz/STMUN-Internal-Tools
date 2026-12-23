@@ -246,6 +246,7 @@ def verify_integrity_of_assignments():
     airtable_financial_data = _fetch_financial_data_from_airtable()
     invoices_data = {}
     roster_data = {}
+    Display.display("Fetching roster and invoice data from Google Drive (this may take a while)...")
     for school in sorted(schools):
         # roster ID, invoice ID
         try:

@@ -8,7 +8,9 @@ A few notes about the awards generation process:
 import os
 from collections import Counter
 
-from dotenv import load_dotenv; load_dotenv()
+from dotenv import load_dotenv
+
+from Infrastructure.GoogleAPIs.DriveAPIManager import DriveAPI; load_dotenv()
 from Infrastructure import DisplayClass
 from Infrastructure import SheetAPI
 from SG_Automations import ServerRequests
@@ -16,6 +18,7 @@ from Infrastructure import SlideAPI
 SheetsAPI = SheetAPI()
 Display = DisplayClass()
 Slides = SlideAPI()
+Drive = DriveAPI()
 
 REGISTRATION_SHEET_ID = os.environ["REGISTRATION_SHEET_ID"]
 AWARD_SLIDE_ID = os.environ["AWARD_SLIDE_ID"]
@@ -77,9 +80,11 @@ def generate_all_awards_by_committee(committees_with_awards = None):
         Display.display("No awards found. Nothing to generate.")
         return
 
-    first_slide_ID = Slides.get_first_slide_id(AWARD_SLIDE_ID)
+    new_award_slide_file_ID = Drive.copy_drive_file(AWARD_SLIDE_ID, new_name="SCVMUN Awards Slide Deck")
+
+    first_slide_ID = Slides.get_first_slide_id(new_award_slide_file_ID)
     # duplicate the first slide count-1 times to have enough slides for all awards.
-    slide_page_IDs: list[str] = Slides.duplicate_slide_many(AWARD_SLIDE_ID, first_slide_ID, count - 1)
+    slide_page_IDs: list[str] = Slides.duplicate_slide_many(new_award_slide_file_ID, first_slide_ID, count - 1)
     slide_page_IDs.insert(0, first_slide_ID)
     if len(slide_page_IDs) != count:
         raise RuntimeError(f"Expected {count} award slides but got {len(slide_page_IDs)}.")
@@ -114,10 +119,11 @@ def generate_all_awards_by_committee(committees_with_awards = None):
                 country_name_dict[slide_page_IDs[i]] = country_name
                 i += 1
 
-    Slides.batch_update_slides_text(AWARD_SLIDE_ID, "{{COMMITTEE_NAME}}", committee_name_dict)
-    Slides.batch_update_slides_text(AWARD_SLIDE_ID, "{{AWARD_NAME}}", awards_name_dict)
-    Slides.batch_update_slides_text(AWARD_SLIDE_ID, "{{COUNTRY_NAME}}", country_name_dict)
+    Slides.batch_update_slides_text(new_award_slide_file_ID, "{{COMMITTEE_NAME}}", committee_name_dict)
+    Slides.batch_update_slides_text(new_award_slide_file_ID, "{{AWARD_NAME}}", awards_name_dict)
+    Slides.batch_update_slides_text(new_award_slide_file_ID, "{{COUNTRY_NAME}}", country_name_dict)
 
+    Display.display(f"Successfully generated {count} award slides in the slide deck: https://docs.google.com/presentation/d/{new_award_slide_file_ID}/edit")
 """
 Process:
 1. Pull all awards from the SCVMUN API.
