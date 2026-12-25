@@ -6,6 +6,7 @@ from Infrastructure import DisplayClass; Display = DisplayClass()
 from Infrastructure import SheetAPI; SheetsAPI = SheetAPI()
 from Infrastructure import DriveAPI; Drive = DriveAPI()
 from Infrastructure import AirtableAPI; Airtable = AirtableAPI()
+from Infrastructure.invoiceManager import read_invoice_financials
 from Infrastructure.utilities import retry_on_http_error
 
 from dotenv import load_dotenv; load_dotenv()
@@ -174,12 +175,12 @@ def _fetch_data_from_invoice(invoice_ID: str) -> dict[str, float]:
     Note: it does not read the additional data from the invoice, simply the numbers and dates.
     It also only reads from the invoice in the first tab. This should be the most up to date invoice, but it may not be so.
     """
-    target_cells = ["H36", "H33", "H31"] # Invoice total due, payments, and refunds.
-
-    data = SheetsAPI.read_cells(invoice_ID, target_cells, value_render_option="UNFORMATTED_VALUE")
-    labeled_data = {"Balance": _to_float(data[0]), "Payments": _to_float(data[1]), "Refunds": _to_float(data[2])}
-
-    return labeled_data
+    financials = read_invoice_financials(SheetsAPI, invoice_ID)
+    return {
+        "Balance": financials["balance"],
+        "Payments": financials["payments"],
+        "Refunds": financials["refunds"],
+    }
 
 def _find_all_schools_from_data_sources(*sources: dict[str, list[tuple[str, str]]]) -> set[str]:
     """

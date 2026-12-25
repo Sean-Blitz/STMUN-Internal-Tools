@@ -1,5 +1,4 @@
 import os
-import datetime
 import sys
 from pathlib import Path
 AUTOMATIONS_DIR = Path(__file__).resolve().parent.parent
@@ -9,6 +8,14 @@ from dotenv import load_dotenv
 from Infrastructure import DriveAPI
 from Infrastructure import SheetAPI
 from Infrastructure import DisplayClass
+from Infrastructure.invoiceManager import (
+    FINAL_INVOICE_TAB,
+    final_invoice_exists,
+    finalize_invoice,
+    invoice_tab_exists,
+    invoice_tab_name,
+    rollover_invoice,
+)
 
 CloudStorageAPI = DriveAPI()
 Sheets = SheetAPI()
@@ -85,73 +92,28 @@ if Final == "n":
             Display.display(f"Could not find source sheet for {school_name}.")
             continue
 
-        from_tab = f"Invoice {From}"
-        to_tab = f"Invoice {To}"
-        sheet_names = Sheets.get_sheet_names(fromsheetID)
-        if from_tab not in sheet_names:
+        from_tab = invoice_tab_name(From)
+        to_tab = invoice_tab_name(To)
+        if not invoice_tab_exists(Sheets, fromsheetID, From):
             Display.display(f"{school_name}: skipped because {from_tab} is missing. Added to the manual-edit list.")
             toeditsheets[school_name] = fromsheetID
             continue
-        if to_tab in sheet_names:
+        if invoice_tab_exists(Sheets, fromsheetID, To):
             Display.display(f"{school_name}: skipped because {to_tab} already exists. Added to the manual-edit list.")
             continue
 
         try:
-            payments, balance = Sheets.read_cells(fromsheetID, [f"{from_tab}!H33", f"{from_tab}!H36"], value_render_option="UNFORMATTED_VALUE")
-            balance = int(balance) if balance is not None else 0
-            payments = int(payments) if payments is not None else 0
+            financials = rollover_invoice(Sheets, fromsheetID, From, To)
+            payments, balance = financials["payments"], financials["balance"]
         except Exception as e:
-            Display.display(f"Error reading cell values for {school_name}: {e}")
-            Display.display(f"Likely due to a missing {from_tab} tab or non-numeric values. Skipping this school.")
+            Display.display(f"Error rolling over {from_tab} to {to_tab} for {school_name}: {e}")
+            Display.display(f"Skipping {school_name}; check that {from_tab} exists and its amounts are numeric.")
             continue
 
-        Sheets.copy_sheet_tab_to_front(fromsheetID, from_tab, new_sheet_name=to_tab)
-
-        if payments == 0: #unpaid.
-            if From == 1 and To == 2:
-                earlydelegates = Sheets.read_single_cell(fromsheetID, f"{from_tab}!B28")
-                if earlydelegates is not None:
-                    earlydelegates = int(earlydelegates)
-                Sheets.write_values_to_sheet_from_dict(
-                    fromsheetID,
-                    {
-                        f"{to_tab}!C22": datetime.datetime.now().strftime("%m/%d/%Y"),
-                        f"{to_tab}!B29": earlydelegates,
-                        f"{to_tab}!B28": "0",
-                        f"{to_tab}!A10": to_tab,
-                    }
-                )
-            elif From == 2 and To == 3:
-                earlydelegates = Sheets.read_single_cell(fromsheetID, f"{from_tab}!B28")
-                earlydelegates = int(earlydelegates) if earlydelegates is not None else 0
-                regulardelegates = Sheets.read_single_cell(fromsheetID, f"{from_tab}!B29")
-                regulardelegates = int(regulardelegates) if regulardelegates is not None else 0
-                Sheets.write_values_to_sheet_from_dict(
-                    fromsheetID,
-                    {
-                        f"{to_tab}!C22": datetime.datetime.now().strftime("%m/%d/%Y"),
-                        f"{to_tab}!B30": regulardelegates + earlydelegates,
-                        f"{to_tab}!B28": "0",
-                        f"{to_tab}!B29": "0",
-                        f"{to_tab}!A10": to_tab,
-                    }
-                )
-        elif payments != 0 and balance != 0: #partially paid.
+        if payments != 0 and balance != 0: #partially paid.
             toeditsheets[school_name] = fromsheetID
-            Sheets.write_values_to_sheet_from_dict(
-                fromsheetID,
-                {
-                    f"{to_tab}!C22": datetime.datetime.now().strftime("%m/%d/%Y"),
-                    f"{to_tab}!A10": to_tab,
-                })
         elif payments != 0 and balance == 0: #fully paid
             paidschoolsheets[school_name] = fromsheetID
-            Sheets.write_values_to_sheet_from_dict(
-                fromsheetID,
-                {
-                    f"{to_tab}!C22": datetime.datetime.now().strftime("%m/%d/%Y"),
-                    f"{to_tab}!A10": to_tab,
-                })
         Display.display(f"Here is the invoice: https://docs.google.com/spreadsheets/d/{fromsheetID}")
 
 
@@ -163,7 +125,7 @@ if Final == "n":
         Display.display(f"{school_name} - {sheet_id}")
 
 elif Final == "y":
-    cont = Display.take_text_input("The pre-condition for this is that Invoice 3 is created for all schools. Ensure this and press y to continue. Continue? y/n").strip().lower()
+    cont = Display.take_text_input(f"The pre-condition for this is that {invoice_tab_name(3)} is created for all schools. Ensure this and press y to continue. Continue? y/n").strip().lower()
     if cont == "y":
         Display.display("Continuing...")
     else:
@@ -181,33 +143,27 @@ elif Final == "y":
             Display.display(f"Could not find source sheet for {school_name}.")
             continue
 
-        sheet_names = Sheets.get_sheet_names(fromsheetID)
-        if "Invoice 3" not in sheet_names or "Final Invoice" in sheet_names:
-            Display.display(f"{school_name}: skipped because Invoice 3 is missing or Final Invoice already exists. Added to the manual-edit list.")
+        if not invoice_tab_exists(Sheets, fromsheetID, 3) or final_invoice_exists(Sheets, fromsheetID):
+            Display.display(f"{school_name}: skipped because {invoice_tab_name(3)} is missing or {FINAL_INVOICE_TAB} already exists. Added to the manual-edit list.")
             toeditsheets[school_name] = fromsheetID
             continue
 
         try:
-            payments, balance = Sheets.read_cells(fromsheetID, ["Invoice 3!H33", "Invoice 3!H36"], value_render_option="UNFORMATTED_VALUE")
-            balance = int(balance) if balance is not None else 0
-            payments = int(payments) if payments is not None else 0 
+            financials = finalize_invoice(Sheets, fromsheetID)
+            payments, balance = financials["payments"], financials["balance"]
         except Exception as e:
-            Display.display(f"Error reading cell values for {school_name}: {e}")
-            Display.display("Likely due to missing Invoice 3 tab. Please check the sheet and ensure Invoice 3 is created. Skipping this school.")
+            Display.display(f"Error creating {FINAL_INVOICE_TAB} for {school_name}: {e}")
+            Display.display(f"Skipping {school_name}; check that {invoice_tab_name(3)} exists.")
             continue
 
-        Sheets.copy_sheet_tab_to_front(fromsheetID, "Invoice 3", new_sheet_name="Final Invoice")
-
-        Sheets.write_values_to_sheet_from_dict(fromsheetID,{"Final Invoice!A10": "FINAL INVOICE",})
-
         if payments != 0 and balance == 0:
-            CloudStorageAPI.copy_drive_file(fromsheetID, fullyPaidInvoiceFolderID, f"Final Invoice - {school_name}")
+            CloudStorageAPI.copy_drive_file(fromsheetID, fullyPaidInvoiceFolderID, f"{FINAL_INVOICE_TAB} - {school_name}")
             Display.display("Paid")
         elif payments != 0 and balance != 0:
-            CloudStorageAPI.copy_drive_file(fromsheetID, partiallyPaidInvoiceFolderID, f"Final Invoice - {school_name}")
+            CloudStorageAPI.copy_drive_file(fromsheetID, partiallyPaidInvoiceFolderID, f"{FINAL_INVOICE_TAB} - {school_name}")
             Display.display("Partially Paid")
         elif payments == 0 and balance >= 0:
-            CloudStorageAPI.copy_drive_file(fromsheetID, unpaidInvoiceFolderID, f"Final Invoice - {school_name}")
+            CloudStorageAPI.copy_drive_file(fromsheetID, unpaidInvoiceFolderID, f"{FINAL_INVOICE_TAB} - {school_name}")
             Display.display("Unpaid")
 
     display_sheets_needing_edits()

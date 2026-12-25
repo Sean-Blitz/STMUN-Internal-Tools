@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 from Infrastructure import DriveAPI
 from Infrastructure import SheetAPI
 from Infrastructure import DisplayClass
+from Infrastructure.invoiceManager import FINAL_INVOICE_TAB, read_final_invoice_summary
 #These four are other .py files with the proper functions called here.
 
 storage = DriveAPI()
@@ -35,12 +36,12 @@ for school_name, school_folder_ID in storage.get_subfolders_as_dict(AttendingFol
         Display.display(f"Invoice sheet not found for {school_name}. Skipping.")
         continue
 
-    if "Final Invoice" not in SheetsAPI.get_sheet_names(sheetID):
-        Display.display(f"Final Invoice tab not found for {school_name}. Skipping.")
+    summary = read_final_invoice_summary(SheetsAPI, sheetID)
+    if summary is None:
+        Display.display(f"{FINAL_INVOICE_TAB} tab not found for {school_name}. Skipping.")
         continue
 
-    balance, comments, name = SheetsAPI.read_cells(sheetID, ['Final Invoice!H36', 'Final Invoice!C38', 'Final Invoice!C16'])
-    data.append([name, balance, comments])
+    data.append([summary["name"], summary["balance"], summary["comments"]])
     time.sleep(1)  # To avoid hitting API rate limits.
 
 file_path = 'InvoiceData.csv'

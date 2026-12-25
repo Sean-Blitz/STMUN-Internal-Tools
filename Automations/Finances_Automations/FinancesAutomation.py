@@ -17,6 +17,7 @@ from Infrastructure import DocAPI
 from Infrastructure import AirtableAPI
 from Infrastructure import TodoList
 from Infrastructure import DisplayClass
+from Infrastructure.invoiceManager import prepare_invoice, read_invoice_financials
 BASE_DIR = Path(__file__).resolve().parent
 CREDENTIALS_FILE = str(BASE_DIR / "credentials.json")
 TOKEN_FILE = str(BASE_DIR / "token.json")
@@ -158,54 +159,38 @@ for i in range(len(mail_school_names)):
 
     if (month == 8) or (month == 9):
         newInvoice = CreateInvoice(template1_independent if independent == "y" else template1_school, independent)
-        checkcell = "B25"
-        inputCell = "B28"
         invoiceNumber = 1
     elif (month == 10) or (month == 11) or (month == 12 and day <= 9): 
         newInvoice = CreateInvoice(template2_independent if independent == "y" else template2_school, independent)
-        checkcell = "B26"
-        inputCell = "B29"
         invoiceNumber = 2
     elif (month == 12 and day >= 10) or (month == 1):
         newInvoice = CreateInvoice(template3_independent if independent == "y" else template3_school, independent)
-        checkcell = "B27"
-        inputCell = "B30"
         invoiceNumber = 3
     else:
         Display.display("Today's date error for delegate fee.")
         sys.exit()
 
-    tab = f"Invoice {invoiceNumber}"
-    Sheets.rename_sheet_tab(newInvoice, "Purchase order", tab)
+    prepare_invoice(
+        Sheets,
+        newInvoice,
+        invoiceNumber,
+        school_name=sName,
+        advisor_name=aName,
+        advisor_email=aEmail,
+        advisor_phone=aPhoneNumber,
+        school_address=sAddress,
+        city_state_zip=city + ", " + state + " " + zipCode,
+        delegate_count=DelCount,
+    )
 
-    Sheets.write_values_to_sheet_from_dict(
-        spreadsheet_id=newInvoice,
-        cell_value_map={
-            f"{tab}!C16": sName,
-            f"{tab}!C17": aName,
-            f"{tab}!C18": aEmail,
-            f"{tab}!C19": aPhoneNumber,
-            f"{tab}!C20": sAddress,
-            f"{tab}!C21": city + ", " + state + " " + zipCode,
-            f"{tab}!C22": datetime.date.today().strftime("%m/%d/%Y"),
-        })
-
-    Sheets.write_values_to_sheet_from_dict(
-        spreadsheet_id=newInvoice,
-        cell_value_map={
-            f"{tab}!{checkcell}": "true",
-            f"{tab}!{inputCell}": DelCount,
-        })
-
-    SheetTotal = Sheets.read_single_cell(spreadsheet_id=newInvoice, cell_range=f"{tab}!H36")
-
-    if int(float(SheetTotal.replace("$", "").replace(",", "").strip()) if SheetTotal != None else 0) != Balance:
+    invoice_financials = read_invoice_financials(Sheets, newInvoice, invoiceNumber)
+    if int(invoice_financials["balance"]) != Balance:
         Display.display("Subtotal mismatch error.")
 
     sheeturl = "https://docs.google.com/spreadsheets/d/" + newInvoice
     Display.display(sheeturl)
     try:
-        Todo.place_invoice_link_in_todolist(sName, invoiceNumber, sheeturl)
+        Todo.place_invoice_link_in_todolist(sName, sheeturl)
     except Exception as e:
         Display.display(f"Error placing invoice link in todo list: {e}")
 

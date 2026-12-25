@@ -204,8 +204,8 @@ class TodoList():
         self.__place_value_in_cell(school_row, roster_sent_col, True)
         self.__mark_or_unmark_to_do(school_row, roster_sent_col, todo=False) # Unmark the to-do for roster sent
 
-    def place_invoice_link_in_todolist(self, school_name, invoice_number, link):
-        """Places the invoice link in the to-do list for a specific school. Final Invoice is invoice_number 4."""
+    def place_invoice_link_in_todolist(self, school_name, link):
+        """Places the current invoice link in the to-do list for a specific school."""
         school_row = self.sheet.find_row_by_string(self.todolist_sheet_id, todolist_sheetname, "A", school_name)
         if school_row is None:
             raise ValueError(f"School '{school_name}' not found in the to-do list column.")
