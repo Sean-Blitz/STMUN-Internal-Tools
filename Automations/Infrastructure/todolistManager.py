@@ -6,9 +6,7 @@ todolist_sheetname = "To-Do List"
 assignments_made = "Assignments"
 roster_link = "Roster"
 roster_sent = "Roster Sent"
-invoice_column_names = ["Invoice 1", "Invoice 2", "Invoice 3", "Final Invoice"]
-invoice_sent_column_names = ["Sent (1)", "Sent (2)", "Sent (3)", "Sent (F)"]
-invoice_email_col_name = "Email Doc"
+invoice_column_name = "Invoice"
 countries_assigned_col_name = "Countries Assigned"
 
 class TodoList():
@@ -84,8 +82,7 @@ class TodoList():
         if school_row is None:
             raise ValueError(f"School '{school_name}' not found in the to-do list column.")
         # Find column letter for roster_link header, based on invoice number
-        invoice_column = invoice_column_names[invoice_number - 1]  # Adjust for 0-based index
-        invoice_link_col = self.__get_header_column(invoice_column)
+        invoice_link_col = self.__get_header_column(invoice_column_name)
 
         self.__place_value_in_cell(school_row, invoice_link_col, link)
 
