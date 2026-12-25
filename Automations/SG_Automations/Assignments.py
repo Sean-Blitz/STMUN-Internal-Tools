@@ -57,7 +57,7 @@ def assign_all_committees(Delegates: SchoolDelegates, SchoolInfo: SchoolInformat
 def assign_new_schools():
     unassignedSchools = SheetsAPI.find_schools_not_yet_assigned("Responses", "Assignments")
     while unassignedSchools:
-        selectedSchool = Display.select_option_with_pointer(unassignedSchools, "Select a school to begin assignments", "SCVMUN ASSIGNMENT ENGINE - PENDING SCHOOLS")
+        selectedSchool: str = Display.select_option_with_pointer(unassignedSchools, "Select a school to begin assignments", "SCVMUN ASSIGNMENT ENGINE - PENDING SCHOOLS")
         Delegates, SchoolInfo, ConferenceInfo = set_up_data(selectedSchool)
         if not SchoolInfo.security_council_preference:
             # The school did not opt into Security Council, so drop it (and Historical Crisis, which
@@ -86,7 +86,9 @@ def assign_new_schools():
         
         time.sleep(5); Display.display("Checking sheet for changes...") #pause for sheet to register changes.
         percentagesChecking = SheetsAPI.read_percentages_from_overview(ConferenceInfo)
-        hashes = server.create_school_and_request_hashes(SchoolInfo, Delegates)
+
+        invoice_url, payment_status = Todo.read_invoice_url_and_payment_status(selectedSchool)
+        hashes = server.create_school_and_request_hashes(SchoolInfo, Delegates, invoice_url=invoice_url, payment_status=payment_status)
         if AssignmentsFunctions.percentages_match(ConferenceInfo, percentagesChecking) and hashes != None:
             Display.display("Percentages are correct.")
         else:

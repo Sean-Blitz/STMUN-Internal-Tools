@@ -1,6 +1,7 @@
 from .GoogleAPIs.DriveAPIManager import DriveAPI
 from .GoogleAPIs.SheetsAPIManager import SheetAPI
 from .Display.DisplayManager import DisplayClass
+from .invoiceManager import payment_status_from_financials, read_invoice_financials
 from dotenv import load_dotenv; load_dotenv()
 import re
 
@@ -224,3 +225,22 @@ class TodoList():
         countries_str = ", ".join(sorted(countries))
 
         self.__place_value_in_cell(school_row, country_col, countries_str)
+
+    def read_invoice_url_and_payment_status(self, school_name):
+        """Reads the school's invoice URL and payment status from the to-do list."""
+        school_row = self.sheet.find_row_by_string(self.todolist_sheet_id, todolist_sheetname, "A", school_name)
+        if school_row is None:
+            raise ValueError(f"School '{school_name}' not found in the to-do list column.")
+        # Find column letter for invoice header
+        invoice_col = self.__get_header_column(invoice_column_name)
+
+        # Read the invoice URL from the cell
+        invoice_url_cell = f"{todolist_sheetname}!{invoice_col}{school_row}"
+        invoice_url = self.sheet.read_single_cell(self.todolist_sheet_id, invoice_url_cell)
+
+        invoice_id = _spreadsheet_id_from_url(invoice_url)
+        if invoice_id is None:
+            raise ValueError(f"No invoice URL found for school '{school_name}' in the to-do list.")
+        # Now read the invoice to classify its payment status
+        financials = read_invoice_financials(self.sheet, invoice_id)
+        return invoice_url, payment_status_from_financials(financials)

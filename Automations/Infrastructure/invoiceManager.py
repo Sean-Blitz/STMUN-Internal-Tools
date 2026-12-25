@@ -94,6 +94,15 @@ def read_invoice_financials(sheets, spreadsheet_id, invoice_number=None):
     }
 
 
+def payment_status_from_financials(financials):
+    """Maps invoice financials to the payment status strings used by the server."""
+    if financials["payments"] == 0:
+        return "unpaid"
+    if financials["balance"] > 0:
+        return "partially paid"
+    return "paid"
+
+
 def read_final_invoice_summary(sheets, spreadsheet_id):
     """Returns {'balance', 'comments', 'name'} from Final Invoice, or None if it is missing."""
     if not final_invoice_exists(sheets, spreadsheet_id):
