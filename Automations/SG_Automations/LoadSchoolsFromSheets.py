@@ -3,13 +3,13 @@ Bulk-create schools and mint delegate hashes straight from Google Sheets.
 
 School details come from one tab of a spreadsheet (a row per school). Each
 school's delegate list lives in its own spreadsheet; the URL for that
-spreadsheet is looked up per school in the "To-Do List" tab (column A = school
-name, column D = URL). Inside each delegate spreadsheet, the first tab holds one
+spreadsheet is looked up per school in the "To-Do List" tab by
+Infrastructure.todolistManager.read_todo_map(), which owns the to-do list
+layout. Inside each delegate spreadsheet, the first tab holds one
 "Country (Committee)" assignment per row, read downwards from a fixed row, and
 delegate numbers are assigned 1..N in that order.
 
-The invoice URL is read from the same To-Do List row, out of two configurable
-columns (one may be blank while the other holds the link).
+The invoice URL is read from the same To-Do List row by read_todo_map().
 
 Schools with no URL in the To-Do List are skipped. Everything is previewed and
 confirmed before any call to create_school_and_request_hashes().
@@ -32,7 +32,7 @@ for _path in (str(AUTOMATIONS_DIR), str(SG_DIR)):
         sys.path.insert(0, _path)
 
 from dotenv import load_dotenv; load_dotenv()
-from Infrastructure import DisplayClass, SheetAPI
+from Infrastructure import DisplayClass, SheetAPI, read_todo_map
 from DataManager import SchoolDelegates, SchoolInformation
 from SG_Automations.ServerRequests import ServerSession
 server = ServerSession()
@@ -61,16 +61,6 @@ COL_HEAD_DEL_PHONE = "N"
 COL_HEAD_DEL_EMAIL = "O"
 COL_PAYMENT_STATUS = ""   # optional; DEFAULT_PAYMENT_STATUS is used when blank
 
-# Tab in the same spreadsheet that maps school name -> delegate sheet URL.
-TODO_TAB = "To-Do List"
-TODO_NAME_COLUMN = "A"
-TODO_URL_COLUMN = "D"
-# The invoice URL lives on the school's To-Do List row, in one of these two
-# columns (the same row that holds the roster link). One may be blank while the
-# other holds the link; the first non-empty one wins. Set both to "" to send none.
-TODO_INVOICE_URL_COLUMNS = ["F", "H"]
-TODO_START_ROW = 2
-
 # Inside each delegate spreadsheet:
 DELEGATE_TAB = "Sheet1"              # "" = first tab (or the URL's gid tab, if PREFER_URL_TAB)
 DELEGATE_ASSIGNMENT_COLUMN = "D"
@@ -85,10 +75,7 @@ RESULTS_JSON_PATH = ""         # e.g. "school_hashes.json" to save the minted ha
 CONFIRM_EACH_SCHOOL = True     # ask yes/no per school (no/all/quit also accepted)
 # ======================================================================
 
-SPREADSHEET_ID_RE = re.compile(r"/spreadsheets/d/([A-Za-z0-9_-]+)")
 GID_RE = re.compile(r"[#&?]gid=(\d+)")
-# Grid cells carry smart chips / inserted links that values.get flattens to text.
-GRID_FIELDS = "sheets(data(startRow,startColumn,rowData(values(chipRuns,hyperlink))))"
 
 
 # ----------------------------------------------------------------------
@@ -100,11 +87,6 @@ def _resolve_controls():
         "source_sheet_id": SOURCE_SHEET_ID or os.getenv("REGISTRATION_SHEET_ID", ""),
         "schools_tab": SCHOOLS_TAB,
         "start_row": START_ROW,
-        "todo_tab": TODO_TAB,
-        "todo_name_column": TODO_NAME_COLUMN,
-        "todo_url_column": TODO_URL_COLUMN,
-        "todo_invoice_columns": ", ".join(TODO_INVOICE_URL_COLUMNS),
-        "todo_start_row": TODO_START_ROW,
         "delegate_tab": DELEGATE_TAB,
         "delegate_column": DELEGATE_ASSIGNMENT_COLUMN,
         "delegate_start_row": DELEGATE_START_ROW,
@@ -112,10 +94,8 @@ def _resolve_controls():
 
     if ASK_AT_RUNTIME:
         Display.display("\nPress Enter to keep the value shown; type to override.\n")
-        for key in ("source_sheet_id", "schools_tab", "start_row", "todo_tab",
-                    "todo_name_column", "todo_url_column", "todo_invoice_columns",
-                    "todo_start_row", "delegate_tab", "delegate_column",
-                    "delegate_start_row"):
+        for key in ("source_sheet_id", "schools_tab", "start_row",
+                    "delegate_tab", "delegate_column", "delegate_start_row"):
             answer = Display.typing_with_pre_fill(f"{key}:", str(controls[key]))
             if answer is not None and answer.strip() != "":
                 controls[key] = answer.strip()
@@ -125,44 +105,19 @@ def _resolve_controls():
             "Spreadsheet ID holding the school rows: "
         ).strip()
 
-    for key in ("start_row", "todo_start_row", "delegate_start_row"):
+    for key in ("start_row", "delegate_start_row"):
         try:
             controls[key] = int(controls[key])
         except (TypeError, ValueError):
             raise SystemExit(f"Control '{key}' must be a number, got {controls[key]!r}.")
 
-    for key in ("schools_tab", "todo_tab", "todo_name_column", "todo_url_column",
-                "delegate_column"):
+    for key in ("schools_tab", "delegate_column"):
         controls[key] = str(controls[key] or "").strip()
         if not controls[key]:
             raise SystemExit(f"Control '{key}' may not be empty.")
 
-    controls["todo_name_column"] = controls["todo_name_column"].upper()
-    controls["todo_url_column"] = controls["todo_url_column"].upper()
     controls["delegate_column"] = controls["delegate_column"].upper()
-    # Accept "P, Q" / "P Q" / "PQ" and drop blanks; order is the lookup order.
-    raw_invoice_columns = controls["todo_invoice_columns"]
-    if isinstance(raw_invoice_columns, (list, tuple)):
-        raw_invoice_columns = ",".join(raw_invoice_columns)
-    controls["todo_invoice_columns"] = [
-        part.strip().upper()
-        for part in re.split(r"[,\s]+", str(raw_invoice_columns or ""))
-        if part.strip()
-    ]
     return controls
-
-
-def extract_spreadsheet_id(url_or_id):
-    """'https://docs.google.com/spreadsheets/d/ABC123/edit#gid=0' -> 'ABC123'."""
-    if not url_or_id:
-        return None
-    text = str(url_or_id).strip()
-    match = SPREADSHEET_ID_RE.search(text)
-    if match:
-        return match.group(1)
-    if re.fullmatch(r"[A-Za-z0-9_-]{20,}", text):
-        return text  # already a bare ID
-    return None
 
 
 def extract_gid(url):
@@ -182,62 +137,6 @@ def _read_block(sheets, spreadsheet_id, tab, start_row):
         valueRenderOption="FORMATTED_VALUE",
     ).execute()
     return result.get("values", [])
-
-
-def _cell_uri(cell):
-    """The URL behind a smart chip (rich link) or an inserted hyperlink, if any."""
-    for run in cell.get("chipRuns") or []:
-        rich_link = (run.get("chip") or {}).get("richLinkProperties") or {}
-        uri = str(rich_link.get("uri") or "").strip()
-        if uri:
-            return uri
-    return str(cell.get("hyperlink") or "").strip() or None
-
-
-def _read_block_with_links(sheets, spreadsheet_id, tab, start_row):
-    """Like _read_block, but replaces chipped/linked cells with their URL.
-
-    values.get() returns only the chip's display text ("Roster"), so the grid
-    data is fetched as well and any chip/hyperlink URL is substituted in place.
-    """
-    rows = [list(row) for row in _read_block(sheets, spreadsheet_id, tab, start_row)]
-    if not rows:
-        return rows
-
-    try:
-        response = sheets.service.spreadsheets().get(
-            spreadsheetId=spreadsheet_id,
-            ranges=[f"{tab}!A{start_row}:ZZ"],
-            includeGridData=True,
-            fields=GRID_FIELDS,
-        ).execute()
-    except Exception as exc:
-        Display.display(
-            f"Warning: could not read smart chips/links from '{tab}' ({exc}); "
-            "falling back to plain cell text."
-        )
-        return rows
-
-    # (1-based row, 0-based column) -> URL
-    link_cells = {}
-    for sheet in response.get("sheets", []):
-        for grid in sheet.get("data", []):
-            first_row = grid.get("startRow", 0)
-            first_column = grid.get("startColumn", 0)
-            for row_offset, row_data in enumerate(grid.get("rowData", []) or []):
-                for column_offset, cell in enumerate(row_data.get("values", []) or []):
-                    uri = _cell_uri(cell)
-                    if uri:
-                        link_cells[(first_row + row_offset + 1, first_column + column_offset)] = uri
-
-    last_row = start_row + len(rows) - 1
-    for (row_number, column_index), uri in link_cells.items():
-        if start_row <= row_number <= last_row:
-            row = rows[row_number - start_row]
-            while len(row) <= column_index:
-                row.append("")
-            row[column_index] = uri
-    return rows
 
 
 def _column_index(sheets, column_letter):
@@ -293,49 +192,6 @@ def read_school_rows(sheets, spreadsheet_id, controls):
             f"{COL_SCHOOL_NAME} from row {controls['start_row']} down."
         )
     return schools
-
-
-def _invoice_url_from_row(raw_row, invoice_indexes):
-    """First non-empty invoice cell, checking both configured columns."""
-    found = []
-    for index in invoice_indexes:
-        value = _cell(raw_row, index)
-        if value:
-            found.append(value)
-    if len(found) > 1 and len(set(found)) > 1:
-        Display.display(
-            f"Warning: two different invoice URLs on one To-Do List row "
-            f"({found[0]!r} vs {found[1]!r}); using the first column."
-        )
-    return found[0] if found else None
-
-
-def read_todo_map(sheets, spreadsheet_id, controls):
-    """{normalized school name: {"url", "spreadsheet_id", "invoice_url"}}."""
-    name_index = _column_index(sheets, controls["todo_name_column"])
-    url_index = _column_index(sheets, controls["todo_url_column"])
-    invoice_indexes = [
-        _column_index(sheets, letter) for letter in controls["todo_invoice_columns"]
-    ]
-    rows = _read_block_with_links(
-        sheets, spreadsheet_id, controls["todo_tab"], controls["todo_start_row"]
-    )
-
-    todo_map = {}
-    for raw_row in rows:
-        name = _cell(raw_row, name_index)
-        if not name:
-            continue
-        raw_url = _cell(raw_row, url_index)
-        spreadsheet_id_from_url = extract_spreadsheet_id(raw_url)
-        if spreadsheet_id_from_url is None:
-            continue  # no URL for this school: safely skipped later
-        todo_map[name.casefold()] = {
-            "url": raw_url,
-            "spreadsheet_id": spreadsheet_id_from_url,
-            "invoice_url": _invoice_url_from_row(raw_row, invoice_indexes),
-        }
-    return todo_map
 
 
 def resolve_delegate_tab(sheets, spreadsheet_id, url, controls):
@@ -477,8 +333,8 @@ def main():
     Display.display("Reading school rows...")
     school_rows = read_school_rows(sheets, controls["source_sheet_id"], controls)
 
-    Display.display("Reading the To-Do List URL + invoice columns...")
-    todo_map = read_todo_map(sheets, controls["source_sheet_id"], controls)
+    Display.display("Reading the To-Do List...")
+    todo_map = read_todo_map(sheets, controls["source_sheet_id"])
     Display.display(
         f"Found {len(school_rows)} school row(s) and {len(todo_map)} delegate URL(s)."
     )
@@ -503,7 +359,7 @@ def main():
         if entry is None:
             Display.display(
                 f"\n{label} Skipping {record['school_name']}: no delegate sheet URL "
-                f"in '{controls['todo_tab']}' column {controls['todo_url_column']}."
+                "in the To-Do List."
             )
             skipped += 1
             continue

@@ -1,13 +1,137 @@
 from .GoogleAPIs.DriveAPIManager import DriveAPI
 from .GoogleAPIs.SheetsAPIManager import SheetAPI
+from .Display.DisplayManager import DisplayClass
 from dotenv import load_dotenv; load_dotenv()
+import re
+
+Display = DisplayClass()
 
 todolist_sheetname = "To-Do List"
+school_name_column_name = "School Name"
 assignments_made = "Assignments"
 roster_link = "Roster"
 roster_sent = "Roster Sent"
 invoice_column_name = "Invoice"
 countries_assigned_col_name = "Countries Assigned"
+todo_data_start_row = 2  # first data row; row 1 is the header
+
+SPREADSHEET_ID_RE = re.compile(r"/spreadsheets/d/([A-Za-z0-9_-]+)")
+# Grid cells carry smart chips / inserted links that values.get flattens to text.
+GRID_FIELDS = "sheets(data(startRow,startColumn,rowData(values(chipRuns,hyperlink))))"
+
+
+def _cell(row, index):
+    if index >= len(row):
+        return ""
+    value = row[index]
+    return "" if value is None else str(value).strip()
+
+
+def _cell_uri(cell):
+    """The URL behind a smart chip (rich link) or an inserted hyperlink, if any."""
+    for run in cell.get("chipRuns") or []:
+        rich_link = (run.get("chip") or {}).get("richLinkProperties") or {}
+        uri = str(rich_link.get("uri") or "").strip()
+        if uri:
+            return uri
+    return str(cell.get("hyperlink") or "").strip() or None
+
+
+def _read_block_with_links(sheets, spreadsheet_id, tab, start_row):
+    """Reads rows from start_row down, replacing smart chips/links with their URL."""
+    result = sheets.service.spreadsheets().values().get(
+        spreadsheetId=spreadsheet_id,
+        range=f"{tab}!A{start_row}:ZZ",
+        valueRenderOption="FORMATTED_VALUE",
+    ).execute()
+    rows = [list(row) for row in result.get("values", [])]
+    if not rows:
+        return rows
+
+    try:
+        response = sheets.service.spreadsheets().get(
+            spreadsheetId=spreadsheet_id,
+            ranges=[f"{tab}!A{start_row}:ZZ"],
+            includeGridData=True,
+            fields=GRID_FIELDS,
+        ).execute()
+    except Exception as exc:
+        Display.display(
+            f"Warning: could not read smart chips/links from '{tab}' ({exc}); "
+            "falling back to plain cell text."
+        )
+        return rows
+
+    link_cells = {}
+    for sheet in response.get("sheets", []):
+        for grid in sheet.get("data", []):
+            first_row = grid.get("startRow", 0)
+            first_column = grid.get("startColumn", 0)
+            for row_offset, row_data in enumerate(grid.get("rowData", []) or []):
+                for column_offset, cell in enumerate(row_data.get("values", []) or []):
+                    uri = _cell_uri(cell)
+                    if uri:
+                        link_cells[(first_row + row_offset + 1, first_column + column_offset)] = uri
+
+    last_row = start_row + len(rows) - 1
+    for (row_number, column_index), uri in link_cells.items():
+        if start_row <= row_number <= last_row:
+            row = rows[row_number - start_row]
+            while len(row) <= column_index:
+                row.append("")
+            row[column_index] = uri
+    return rows
+
+
+def _spreadsheet_id_from_url(url_or_id):
+    """'https://docs.google.com/spreadsheets/d/ABC123/edit#gid=0' -> 'ABC123'."""
+    if not url_or_id:
+        return None
+    text = str(url_or_id).strip()
+    match = SPREADSHEET_ID_RE.search(text)
+    if match:
+        return match.group(1)
+    if re.fullmatch(r"[A-Za-z0-9_-]{20,}", text):
+        return text  # already a bare ID
+    return None
+
+
+def read_todo_map(sheets, spreadsheet_id):
+    """Reads the To-Do List into {school name casefolded: {"url", "spreadsheet_id", "invoice_url"}}.
+
+    Columns are found by header name so callers never depend on column letters or order.
+    """
+    headers = sheets.read_headers_until_blank(spreadsheet_id, todolist_sheetname)
+
+    def column_index(header_name):
+        try:
+            return headers.index(header_name)
+        except ValueError:
+            raise ValueError(
+                f"To-Do List header '{header_name}' not found. Headers are: {headers}"
+            )
+
+    name_index = column_index(school_name_column_name)
+    roster_index = column_index(roster_link)
+    invoice_index = column_index(invoice_column_name)
+    rows = _read_block_with_links(sheets, spreadsheet_id, todolist_sheetname, todo_data_start_row)
+
+    todo_map = {}
+    for raw_row in rows:
+        name = _cell(raw_row, name_index)
+        if not name:
+            continue
+        roster_url = _cell(raw_row, roster_index)
+        roster_sheet_id = _spreadsheet_id_from_url(roster_url)
+        if roster_sheet_id is None:
+            continue  # no roster link for this school: safely skipped later
+        todo_map[name.casefold()] = {
+            "url": roster_url,
+            "spreadsheet_id": roster_sheet_id,
+            "invoice_url": _cell(raw_row, invoice_index) or None,
+        }
+    return todo_map
+
 
 class TodoList():
     def __init__(self):
@@ -24,6 +148,10 @@ class TodoList():
         """Pre-condition: header row must have no blanks before the last header."""
         index = self.headers.index(header_name)
         return self.sheet.sheets_alphabet(index)
+
+    def read_todo_map(self, spreadsheet_id=None):
+        """Reads the To-Do List rows; see module-level read_todo_map()."""
+        return read_todo_map(self.sheet, spreadsheet_id or self.todolist_sheet_id)
 
     def __place_value_in_cell(self, row, column, value):
         """Places a value in a specific cell in the to-do list."""
