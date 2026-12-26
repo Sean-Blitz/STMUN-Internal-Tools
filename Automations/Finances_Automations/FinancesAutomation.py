@@ -112,99 +112,103 @@ def keepgoing():
         Display.display("Process cancelled.")
         sys.exit()
 
-today = datetime.date.today()
-gmailIDs = mailAPI.find_emails_from_sender_with_label()
-if EmailCount := len(gmailIDs) == 0:
-    Display.display("No emails found with the label 'Finances Automation'. What this means is that you have to check your email to see if the Airtable automated email is marked with the label.")
-    sys.exit()
-Display.display(f"Found {len(gmailIDs)} emails with the label 'Finances Automation'.")
-mail_school_names = mailAPI.extract_strings_and_remove_label(message_ids=gmailIDs)
-
-i=0
-for i in range(len(mail_school_names)):
-    record_id = Database.get_field_by_name(search_name=mail_school_names[i], search_column="School Name", return_column="Record ID")
-
-    sName, sAddress, sPhoneNumber, aName, aPhoneNumber, aEmail, DelegateCount, Balance, CheckDelegateCount, Subtotal, delFee, head_delegate_email, date = Database.search_records(record_id)
-    city, state, zipCode, DelCount = Database.search_formResponse(record_id)
-    state = statename(state)
-
-    print(f"Processing school: {sName}. Delegate count: {DelCount}. Balance: {Balance}.")
-    independent = input("Independent registration? y/n. Exit to stop.").lower().strip()
-    if independent == "exit":
-        Display.display("Process cancelled.")
-        continue
-    while not independent in ["y", "n", "exit"]:
-        independent = Display.take_text_input("Invalid input. Independent registration? y/n. Exit to stop.")
-    if independent == "exit":
-        Display.display("Process cancelled for this school.")
-        continue
-
-    yearfolder = folderfinding(sName)
-    CreateInvoice = lambda templateID, independent: CloudStorageAPI.copy_drive_file(
-                file_id=templateID,
-                destination_folder_id=yearfolder,
-                new_name=f"Invoice - {sName}" + (" - Independent" if independent == "y" else ""))
-
-    if "-" in str(date):
-        splitter = "-"
-    elif "/" in str(date):
-        splitter = "/"
-    else:
-        Display.display("Date format error. Check Airtable.")
-        Display.display("Date: " + str(date))
+def main():
+    today = datetime.date.today()
+    gmailIDs = mailAPI.find_emails_from_sender_with_label()
+    if EmailCount := len(gmailIDs) == 0:
+        Display.display("No emails found with the label 'Finances Automation'. What this means is that you have to check your email to see if the Airtable automated email is marked with the label.")
         sys.exit()
-    month = int(date.split(splitter)[0])
-    day = int(date.split(splitter)[1])
-    year = int(date.split(splitter)[2])
+    Display.display(f"Found {len(gmailIDs)} emails with the label 'Finances Automation'.")
+    mail_school_names = mailAPI.extract_strings_and_remove_label(message_ids=gmailIDs)
 
-    if (month == 8) or (month == 9):
-        newInvoice = CreateInvoice(template1_independent if independent == "y" else template1_school, independent)
-        invoiceNumber = 1
-    elif (month == 10) or (month == 11) or (month == 12 and day <= 9): 
-        newInvoice = CreateInvoice(template2_independent if independent == "y" else template2_school, independent)
-        invoiceNumber = 2
-    elif (month == 12 and day >= 10) or (month == 1):
-        newInvoice = CreateInvoice(template3_independent if independent == "y" else template3_school, independent)
-        invoiceNumber = 3
-    else:
-        Display.display("Today's date error for delegate fee.")
-        sys.exit()
+    i=0
+    for i in range(len(mail_school_names)):
+        record_id = Database.get_field_by_name(search_name=mail_school_names[i], search_column="School Name", return_column="Record ID")
 
-    prepare_invoice(
-        Sheets,
-        newInvoice,
-        invoiceNumber,
-        school_name=sName,
-        advisor_name=aName,
-        advisor_email=aEmail,
-        advisor_phone=aPhoneNumber,
-        school_address=sAddress,
-        city_state_zip=city + ", " + state + " " + zipCode,
-        delegate_count=DelCount,
-    )
+        sName, sAddress, aName, aPhoneNumber, aEmail, Balance, head_delegate_email, date = Database.search_records(record_id)
+        city, state, zipCode, DelCount = Database.search_formResponse(record_id)
+        state = statename(state)
 
-    invoice_financials = read_invoice_financials(Sheets, newInvoice, invoiceNumber)
-    if int(invoice_financials["balance"]) != Balance:
-        Display.display("Subtotal mismatch error.")
+        print(f"Processing school: {sName}. Delegate count: {DelCount}. Balance: {Balance}.")
+        independent = input("Independent registration? y/n. Exit to stop.").lower().strip()
+        if independent == "exit":
+            Display.display("Process cancelled.")
+            continue
+        while not independent in ["y", "n", "exit"]:
+            independent = Display.take_text_input("Invalid input. Independent registration? y/n. Exit to stop.")
+        if independent == "exit":
+            Display.display("Process cancelled for this school.")
+            continue
 
-    sheeturl = "https://docs.google.com/spreadsheets/d/" + newInvoice
-    Display.display(sheeturl)
-    try:
-        Todo.place_invoice_link_in_todolist(sName, sheeturl)
-    except Exception as e:
-        Display.display(f"Error placing invoice link in todo list: {e}")
+        yearfolder = folderfinding(sName)
+        CreateInvoice = lambda templateID, independent: CloudStorageAPI.copy_drive_file(
+                    file_id=templateID,
+                    destination_folder_id=yearfolder,
+                    new_name=f"Invoice - {sName}" + (" - Independent" if independent == "y" else ""))
 
-    docID = CloudStorageAPI.copy_drive_file(
-        file_id=emailtemplate,
-        destination_folder_id=emailfolderID,
-        new_name=f"{sName} Email"
-    )
+        if "-" in str(date):
+            splitter = "-"
+        elif "/" in str(date):
+            splitter = "/"
+        else:
+            Display.display("Date format error. Check Airtable.")
+            Display.display("Date: " + str(date))
+            sys.exit()
+        month = int(date.split(splitter)[0])
+        day = int(date.split(splitter)[1])
+        year = int(date.split(splitter)[2])
 
-    Document.fill_doc_placeholders(document_id=docID,aEmail = aEmail,schoolName = sName,sheeturl = sheeturl, headDelegateEmail = head_delegate_email)
+        if (month == 8) or (month == 9):
+            newInvoice = CreateInvoice(template1_independent if independent == "y" else template1_school, independent)
+            invoiceNumber = 1
+        elif (month == 10) or (month == 11) or (month == 12 and day <= 9): 
+            newInvoice = CreateInvoice(template2_independent if independent == "y" else template2_school, independent)
+            invoiceNumber = 2
+        elif (month == 12 and day >= 10) or (month == 1):
+            newInvoice = CreateInvoice(template3_independent if independent == "y" else template3_school, independent)
+            invoiceNumber = 3
+        else:
+            Display.display("Today's date error for delegate fee.")
+            sys.exit()
 
-    Display.display("Email draft created.")
-    keepgoing()
-    CloudStorageAPI.share_doc_with_user(document_id=docID,email="sg@scvmun.com",role="writer")
+        prepare_invoice(
+            Sheets,
+            newInvoice,
+            invoiceNumber,
+            school_name=sName,
+            advisor_name=aName,
+            advisor_email=aEmail,
+            advisor_phone=aPhoneNumber,
+            school_address=sAddress,
+            city_state_zip=city + ", " + state + " " + zipCode,
+            delegate_count=DelCount,
+        )
 
-    Display.display("Shared.")
-    Display.display("https://docs.google.com/document/d/" + docID)
+        invoice_financials = read_invoice_financials(Sheets, newInvoice, invoiceNumber)
+        if int(invoice_financials["balance"]) != Balance:
+            Display.display("Subtotal mismatch error.")
+
+        sheeturl = "https://docs.google.com/spreadsheets/d/" + newInvoice
+        Display.display(sheeturl)
+        try:
+            Todo.place_invoice_link_in_todolist(sName, sheeturl)
+        except Exception as e:
+            Display.display(f"Error placing invoice link in todo list: {e}")
+
+        docID = CloudStorageAPI.copy_drive_file(
+            file_id=emailtemplate,
+            destination_folder_id=emailfolderID,
+            new_name=f"{sName} Email"
+        )
+
+        Document.fill_doc_placeholders(document_id=docID,aEmail = aEmail,schoolName = sName,sheeturl = sheeturl, headDelegateEmail = head_delegate_email)
+
+        Display.display("Email draft created.")
+        keepgoing()
+        CloudStorageAPI.share_doc_with_user(document_id=docID,email="sg@scvmun.com",role="writer")
+
+        Display.display("Shared.")
+        Display.display("https://docs.google.com/document/d/" + docID)
+
+if __name__ == "__main__":
+    main()

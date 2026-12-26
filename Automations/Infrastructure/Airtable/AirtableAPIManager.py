@@ -26,12 +26,10 @@ class AirtableAPI:
 
         sName = fields.get("School Name")
         sAddress = fields.get("School Address")
-        sPhoneNumber = fields.get("School Phone Number")
         aName = fields.get("Advisor Name")
         aPhoneNumber = fields.get("Advisor Phone Number")
         aEmail = fields.get("Advisor Email")
         head_delegate_email = fields.get("Head Delegate Email")
-        DelegateCount = fields.get("Number of Delegates (Initial)")
         finance_record_id = fields.get("Finance (Linked)")
         date = fields.get("Registration Date")
         finance_record_id = finance_record_id[0] if finance_record_id else None  # Get the first linked record ID
@@ -49,20 +47,8 @@ class AirtableAPI:
             Balance = 0
         else:
             Balance = int(fin_fields.get("Balance", 0))
-        if type(fin_fields.get("Number of Delegates (Final)")) == dict:
-            CheckDelegateCount = 0
-        else:
-            CheckDelegateCount = int(fin_fields.get("Number of Delegates (Final)", 0))
-        if type(fin_fields.get("Subtotal")) == dict:
-            Subtotal = 0
-        else:
-            Subtotal = int(fin_fields.get("Subtotal", 0))
-        if type(fin_fields.get("Delegation Fee")) == dict:
-            DelFee = 0
-        else:
-            DelFee = int(fin_fields.get("Delegation Fee").replace("$", "").replace(",", ""))
 
-        return sName, sAddress, sPhoneNumber, aName, aPhoneNumber, aEmail, DelegateCount, Balance, CheckDelegateCount, Subtotal, DelFee, head_delegate_email, date
+        return sName, sAddress, aName, aPhoneNumber, aEmail, Balance, head_delegate_email, date
 
     def search_formResponse(self, rID):
         url = f"https://api.airtable.com/v0/appEySB2x9jqHy16Q/{form_response_table_id}/{rID}" #change this next year.

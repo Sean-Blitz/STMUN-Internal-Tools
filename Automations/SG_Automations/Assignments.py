@@ -1,4 +1,3 @@
-import os
 import sys
 import time
 from SG_Automations.Assignments_Sheets_Adapter import Assignments_to_Sheets, registration_sheet_ID; SheetsAPI = Assignments_to_Sheets()
