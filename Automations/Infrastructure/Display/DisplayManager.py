@@ -96,7 +96,7 @@ class DisplayClass:
         """
         if not options:
             self.display("\n All schools have been assigned! Nothing left to process.")
-            sys.exit(0)
+            raise ValueError("No options available for selection.")
             
         self.display("\n" + "="*40)
         self.display(Title)

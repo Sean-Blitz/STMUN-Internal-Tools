@@ -112,7 +112,7 @@ class Assignments_to_Sheets:
     def find_existing_school_row_in_assignments_sheet(self, school_name: str) -> int:
         if (schoolrow:= SheetsAPI.find_row_by_string(registration_sheet_ID, "Assignments", "A", school_name)) is None:
             Display.display(f"Error: Could not find the row for {school_name} in the Assignments sheet.")
-            sys.exit()
+            raise ValueError(f"School {school_name!r} not found in the Assignments sheet.")
         return schoolrow
 
     def map_cells_for_added_delegates(self, Delegates: SchoolDelegates, ConferenceInfo: ConferenceInformation, SchoolInfo: SchoolInformation) -> tuple[dict, dict]:
@@ -126,7 +126,7 @@ class Assignments_to_Sheets:
             current_number = int(current_number)
         else:
             Display.display(f"Warning: Could not read the current number from Assignments!A{schoolrow+1}. Please check the sheet.")
-            sys.exit(1)
+            raise ValueError(f"Could not read the current number from Assignments!A{schoolrow+1}.")
         assignments = []
         for committee, country in zip(Delegates.committee.values(), Delegates.country.values()):
             if committee and country:  # Ensure both are not empty
@@ -211,7 +211,7 @@ class Assignments_to_Sheets:
                 double_status = False
             else:
                 Display.display("Error in sheet Overview, where needing suggestions status is neither TRUE/True or FALSE/False")
-                sys.exit(0)
+                raise ValueError("Overview 'needs suggestions' value must be TRUE or FALSE.")
             if names[i] in committees_wanting_suggestions:
                 need_suggestion = True
             else:

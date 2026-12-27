@@ -1,5 +1,4 @@
 import os
-import sys
 import random
 from collections import Counter
 from dotenv import load_dotenv
@@ -106,7 +105,7 @@ def suggest_countries_based_on_ranking(school_status, tier1, tier2, SchoolInfo: 
         distribution = (3, 2, 0)
     else:
         Display.display("")
-        sys.exit(1)
+        raise ValueError(f"Unknown school status: {school_status!r}")
 
     generate_suggestions_for_delegates(tier1, tier2, distribution, SchoolInfo, ConferenceInfo, Delegates)
 

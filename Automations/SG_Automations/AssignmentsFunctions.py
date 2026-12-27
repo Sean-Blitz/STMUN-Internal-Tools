@@ -1,5 +1,4 @@
 import os
-import sys
 import re
 import random
 from SG_Automations.Assignments_Sheets_Adapter import Assignments_to_Sheets, interpret_yes_no
@@ -51,7 +50,7 @@ def assign_committee(ConferenceInfo: ConferenceInformation, SchoolInfo: SchoolIn
         committeeCount = SchoolInfo.Crisis_count
     else:
         Display.display("Error in Committee Type Selection.")
-        sys.exit()
+        raise ValueError(f"Invalid committee type selection: {CommitteeTypeSelection!r}")
 
     remaining = committeeCount - iterator
     committees_of_type = [name for name in ConferenceInfo.committee_names if ConferenceInfo.committee_types[name] == CommitteeTypeSelection]
@@ -95,7 +94,9 @@ def assign_committee(ConferenceInfo: ConferenceInformation, SchoolInfo: SchoolIn
             i = i + 1
             iterator = iterator + 1
         else:
-            sys.exit(0)
+            raise RuntimeError(
+                f"No {CommitteeTypeSelection} committee has room for the remaining delegates."
+            )
     return i, iterator
 
 def confirm_committees(Delegates: SchoolDelegates, ConferenceInfo: ConferenceInformation):

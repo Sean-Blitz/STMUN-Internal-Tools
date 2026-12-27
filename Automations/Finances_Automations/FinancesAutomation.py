@@ -97,7 +97,7 @@ def folderfinding(sName) -> str | None:
             folderfinding(sName)
         else:            
             Display.display("Process cancelled.")
-            sys.exit()
+            raise RuntimeError("Folder lookup cancelled by user.")
     
     return yearfolder
 
@@ -107,7 +107,7 @@ def keepgoing():
         keepgoing = Display.take_text_input("Invalid input. Continue? y/n")
     if keepgoing != "y":
         Display.display("Process cancelled.")
-        sys.exit()
+        raise RuntimeError("Invoice processing cancelled by user before sharing.")
 
 def main():
     schools_requiring_invoices: list[str] = Todo.find_all_schools_requiring_invoice()
@@ -143,7 +143,7 @@ def main():
         else:
             Display.display("Date format error. Check Airtable.")
             Display.display("Date: " + str(date))
-            sys.exit()
+            raise ValueError(f"Invalid invoice date from Airtable: {date!r}")
         month = int(date.split(splitter)[0])
         day = int(date.split(splitter)[1])
         year = int(date.split(splitter)[2])
@@ -159,7 +159,7 @@ def main():
             invoiceNumber = 3
         else:
             Display.display("Today's date error for delegate fee.")
-            sys.exit()
+            raise ValueError(f"No invoice period for date {month}/{day}.")
 
         prepare_invoice(
             Sheets,

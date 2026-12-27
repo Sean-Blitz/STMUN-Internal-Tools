@@ -1,4 +1,3 @@
-import sys
 import time
 from SG_Automations.Assignments_Sheets_Adapter import Assignments_to_Sheets, registration_sheet_ID; SheetsAPI = Assignments_to_Sheets()
 from Infrastructure import DisplayClass; Display = DisplayClass()
@@ -39,7 +38,7 @@ def set_up_data(selected_school, newschool=True):
         pass
     except Exception as e:
         Display.display(f"Error in getting input for committee assignment counts: {e}")
-        sys.exit()
+        raise RuntimeError(f"Error in getting input for committee assignment counts: {e}") from e
     return Delegates, SchoolInfo, ConferenceInfo
 
 def assign_all_committees(Delegates: SchoolDelegates, SchoolInfo: SchoolInformation, ConferenceInfo: ConferenceInformation):
@@ -76,7 +75,7 @@ def assign_new_schools():
         while cont.lower() not in {"yes", "no"}:
             cont = Display.take_text_input("Finished building cell maps. Push?")
         if cont != "yes":
-            sys.exit()
+            raise RuntimeError("Assignment push cancelled by user.")
 
         #writing to the sheet the cell maps.
         SheetsAPI.push_values(remaining_cell_map)
@@ -110,7 +109,7 @@ def assign_new_schools():
             cont = Display.take_text_input("Generate a roster and add assignments to it? (yes/no)")
         if cont == "no":
             Display.display("Roster generation skipped. Please make it manually.")
-            sys.exit()
+            raise RuntimeError("Roster generation skipped by user.")
 
         new_roster_ID, this_year_folder_ID = None, None
         while True:
@@ -123,12 +122,12 @@ def assign_new_schools():
                 cont = Display.take_text_input("Would you like to retry generating the roster? (yes/no)")
                 if cont.lower() == "no":        
                     Display.display("Roster generation aborted. Please check the error and try again.")
-                    sys.exit()
+                    raise RuntimeError("Roster generation aborted by user.") from e
             if successflag == True:
                 break
         if new_roster_ID is None or this_year_folder_ID is None:
             Display.display("Error: Roster generation failed. Please check the code and try again.")
-            sys.exit()
+            raise RuntimeError("Roster generation failed without returning IDs.")
 
         roster_link = f"https://docs.google.com/spreadsheets/d/{new_roster_ID}/edit"
         Display.display(f"Roster generated and assignments added. Please check it for errors: {roster_link}")
@@ -137,7 +136,7 @@ def assign_new_schools():
             cont = Display.take_text_input("Draft an email for the school with the roster link and share the roster with the school? (yes/no)").strip().lower()
         if cont == "no":
             Display.display("Email draft skipped. Please make it manually.")
-            sys.exit()
+            raise RuntimeError("Email draft skipped by user.")
         # RosterConnector warns if this is empty; the draft's {{HASH}} is then blank.
         advisor_hash = getattr(server, "last_advisor_hash", None)
         new_email_doc_ID = RosterConnector.draft_email_for_school_and_share_roster(
@@ -179,7 +178,7 @@ def add_delegates():
     while cont.lower() not in {"yes", "no"}:
         cont = Display.take_text_input("Finished building cell maps. Push?")
     if cont != "yes":
-        sys.exit()
+        raise RuntimeError("Assignment push cancelled by user.")
 
     #writing to the sheet the cell maps.
     SheetsAPI.push_values(remaining_cell_map)
@@ -210,11 +209,11 @@ def add_delegates():
                 Display.display("Aborting roster update. Please check the sheet manually.")
                 SheetsAPI.push_values(ConferenceInfo.backup)  # Rollback the changes made to the sheet.
                 Display.display("Rolled back the changes made to the sheet. Please check the sheet manually.")
-                sys.exit()
+                raise RuntimeError("Roster update cancelled; sheet changes rolled back.")
         else:
             Display.display("Aborting database update. Sheet rolled back.")
             SheetsAPI.push_values(ConferenceInfo.backup)  # Rollback the changes made to the sheet.
-            sys.exit()
+            raise RuntimeError("Database update cancelled; sheet changes rolled back.")
 
 def drop_delegates():
     #Goal: delete delegates from the assignments sheet and move them back to the original pool. Ask user for which school and Display.display all delegate options for drop. Confirm drop, read assignments sheet, then delete them from the assignments sheet.
@@ -247,7 +246,7 @@ def drop_delegates():
 
         if delegates_to_drop == "exit" or not delegates_to_drop:
             Display.display("Operation cancelled. No delegates were dropped.")
-            sys.exit()
+            raise RuntimeError("Delegate drop cancelled by user.")
 
         for assignment in delegates_to_drop:
             final_list_of_assignments.remove(assignment)
@@ -256,14 +255,14 @@ def drop_delegates():
         cont = Display.take_text_input("Proceed with dropping the delegates and updating the sheet? (y/n)").strip().lower()
         if cont != "y":
             Display.display("Aborting drop operation.")
-            sys.exit()
+            raise RuntimeError("Delegate drop cancelled by user.")
 
         # Delete from the server first: if a delegate cannot be resolved/deleted, the sheet
         # is still untouched.
         removed = server.drop_delegates_for_school(selectedSchool, delegates_to_drop)
         if removed is None:
             Display.display("No delegates were deleted on the server. The sheet was not changed.")
-            sys.exit()
+            raise RuntimeError("No delegates were deleted on the server; sheet was not changed.")
 
         SheetsAPI.clear_assignments_currently_in_storage_for_school(selectedSchool)
         assigned_cell_map, remaining_cell_map = SheetsAPI.prepare_list_of_assignments_for_push(final_list_of_assignments, delegates_to_drop, selectedSchool)
@@ -282,4 +281,4 @@ def drop_delegates():
         
     else:
         Display.display("The sheet for the school's assignments came back empty. Check the Assignments sheet.")
-        sys.exit()
+        raise RuntimeError("No assignments found for the school in the Assignments sheet.")
