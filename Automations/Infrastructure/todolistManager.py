@@ -244,3 +244,14 @@ class TodoList():
         # Now read the invoice to classify its payment status
         financials = read_invoice_financials(self.sheet, invoice_id)
         return invoice_url, payment_status_from_financials(financials)
+
+    def find_all_schools_requiring_invoice(self):
+        """Finds all schools in the to-do list that have no invoice URL.
+        Note: this method relies on the school name column being immediately populated with school names upon registration.
+        """
+        todo_map = self.read_todo_map()
+        schools_requiring_invoice = []
+        for school_name, data in todo_map.items():
+            if not data.get("invoice_url"):
+                schools_requiring_invoice.append(school_name)
+        return schools_requiring_invoice

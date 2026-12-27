@@ -1,6 +1,5 @@
 #If the code outputs nothing, check if there are any emails in the Finances Automation label.
 import os
-import datetime
 import sys
 from pathlib import Path
 AUTOMATIONS_DIR = Path(__file__).resolve().parent.parent
@@ -10,7 +9,6 @@ if str(AUTOMATIONS_DIR) not in sys.path:
     sys.path.insert(0, str(AUTOMATIONS_DIR))
 
 from dotenv import load_dotenv
-from Infrastructure import GmailAPI
 from Infrastructure import DriveAPI
 from Infrastructure import SheetAPI
 from Infrastructure import DocAPI
@@ -22,7 +20,6 @@ BASE_DIR = Path(__file__).resolve().parent
 CREDENTIALS_FILE = str(BASE_DIR / "credentials.json")
 TOKEN_FILE = str(BASE_DIR / "token.json")
 
-mailAPI = GmailAPI(CREDENTIALS_FILE=CREDENTIALS_FILE, TOKEN_FILE=TOKEN_FILE)
 CloudStorageAPI = DriveAPI(CREDENTIALS_FILE=CREDENTIALS_FILE, TOKEN_FILE=TOKEN_FILE)
 Sheets = SheetAPI(CREDENTIALS_FILE=CREDENTIALS_FILE, TOKEN_FILE=TOKEN_FILE)
 Document = DocAPI(CREDENTIALS_FILE=CREDENTIALS_FILE, TOKEN_FILE=TOKEN_FILE)
@@ -113,17 +110,10 @@ def keepgoing():
         sys.exit()
 
 def main():
-    today = datetime.date.today()
-    gmailIDs = mailAPI.find_emails_from_sender_with_label()
-    if EmailCount := len(gmailIDs) == 0:
-        Display.display("No emails found with the label 'Finances Automation'. What this means is that you have to check your email to see if the Airtable automated email is marked with the label.")
-        sys.exit()
-    Display.display(f"Found {len(gmailIDs)} emails with the label 'Finances Automation'.")
-    mail_school_names = mailAPI.extract_strings_and_remove_label(message_ids=gmailIDs)
+    schools_requiring_invoices: list[str] = Todo.find_all_schools_requiring_invoice()
 
-    i=0
-    for i in range(len(mail_school_names)):
-        record_id = Database.get_field_by_name(search_name=mail_school_names[i], search_column="School Name", return_column="Record ID")
+    for school in schools_requiring_invoices:
+        record_id = Database.get_field_by_name(search_name=school, search_column="School Name", return_column="Record ID")
 
         sName, sAddress, aName, aPhoneNumber, aEmail, Balance, head_delegate_email, date = Database.search_records(record_id)
         city, state, zipCode, DelCount = Database.search_formResponse(record_id)
