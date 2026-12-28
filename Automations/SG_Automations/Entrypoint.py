@@ -13,7 +13,7 @@ from SG_Automations.Assignments import Display
 from Infrastructure import TodoList
 from SG_Automations import Awards
 from SG_Automations import LoadSchoolsFromSheets
-from SG_Automations import Verification
+from Miscellaneous import Verification
 Todo = TodoList()
 
 def main():
