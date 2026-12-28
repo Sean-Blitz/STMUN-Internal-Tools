@@ -1,5 +1,6 @@
-# Overview
+# STMUN-Internal-Tools
 
+## Overview
 **Status: still a collection of scripts, will rewrite after SCVMUN LVI**
 
 Hello! Welcome to the STMUN Backend Code repository. The files here are designed to help us run the conference and manage our club day-to-day.
@@ -25,7 +26,7 @@ Note: these scripts should be accessed through Entrypoint.py inside the SG_Autom
 ***BulkMailMerge:*** Using a Google Docs email template and a Google Sheet where top row is placeholder text (must match Google Docs placeholders exactly), makes HTML emails for all recipients listed in the Sheet. Send after manual review or batch send all.\
 ***Verification:*** Verifies that all financial data and assignments are aligned for schools in Airtable, the Sheets, and Rosters + Invoices. All non-aligned information is displayed clearly at the end.
 
-# Structure of files
+## Structure of files
 `````
 STMUN-Backend-Code
 |-- Finances Automations
@@ -76,7 +77,7 @@ STMUN-Backend-Code
    |-- BulkMailMerge.py
    |-- Verification.py
 `````
-# Setup
+## Setup
 Our automations heavily relies on Google APIs. This relies on **credentials.json** and temporary **token.json** files for now, which will be solved later due to their unreliability.
 
 **Here is my recommended setup process:**
@@ -89,7 +90,7 @@ Our automations heavily relies on Google APIs. This relies on **credentials.json
 
 Now you can develop and run all scripts using a Python Interpreter. 
 
-# Contributing
+## Contributing
 *This section is only for those with technical experience.*
 
 The Internal Tools repository follows a strict separation-of-concerns pattern. Here's a run-down:
