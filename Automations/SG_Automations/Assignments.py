@@ -1,13 +1,13 @@
 import time
 from SG_Automations.Assignments_Sheets_Adapter import Assignments_to_Sheets, registration_sheet_ID; SheetsAPI = Assignments_to_Sheets()
 from Infrastructure import DisplayClass; Display = DisplayClass()
+from Infrastructure import TodoList; Todo = TodoList()
 from difflib import get_close_matches
 from dotenv import load_dotenv; load_dotenv()
 from SG_Automations.ServerRequests import ServerSession; server = ServerSession()
 from SG_Automations import AssignmentsFunctions
 from SG_Automations import RosterConnector
 from SG_Automations import generateSuggestions
-from SG_Automations.Entrypoint import Todo
 
 #Storage objects. SchoolDelegates stores information for delegates assigned with this current session of the program.
 #SchoolInformation stores information for the current school being assigned.
