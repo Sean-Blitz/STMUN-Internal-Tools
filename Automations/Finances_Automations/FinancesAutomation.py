@@ -2,11 +2,6 @@
 import os
 import sys
 from pathlib import Path
-AUTOMATIONS_DIR = Path(__file__).resolve().parent.parent
-
-# Inject the path into sys.path if it isn't already present
-if str(AUTOMATIONS_DIR) not in sys.path:
-    sys.path.insert(0, str(AUTOMATIONS_DIR))
 
 from dotenv import load_dotenv
 from Infrastructure import DriveAPI
@@ -109,7 +104,7 @@ def keepgoing():
         Display.display("Process cancelled.")
         raise RuntimeError("Invoice processing cancelled by user before sharing.")
 
-def main():
+def generate_new_invoices():
     schools_requiring_invoices: list[str] = Todo.find_all_schools_requiring_invoice()
 
     for school in schools_requiring_invoices:
@@ -201,4 +196,7 @@ def main():
         Display.display("https://docs.google.com/document/d/" + docID)
 
 if __name__ == "__main__":
-    main()
+    AUTOMATIONS_DIR = Path(__file__).resolve().parent.parent
+    if str(AUTOMATIONS_DIR) not in sys.path:
+        sys.path.insert(0, str(AUTOMATIONS_DIR))
+    generate_new_invoices()

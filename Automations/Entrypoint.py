@@ -14,10 +14,11 @@ from Infrastructure import TodoList
 from SG_Automations import Awards
 from SG_Automations import LoadSchoolsFromSheets
 from Miscellaneous import Verification
+from Finances_Automations import generate_new_invoices, move_invoices
 Todo = TodoList()
 
 def main():
-    options = ["Assignments", "Awards", "Storage","Exit"]
+    options = ["Assignments", "Awards", "Storage", "Finance", "Exit"]
     menu_action = Display.select_option_with_pointer(options, "Welcome to the SCVMUN Board Command Line Interface! Please select an option.", "SCVMUN CLI")
 
     if menu_action == "Assignments":
@@ -46,13 +47,21 @@ def main():
             # Function to request awards, and display which committees have submitted awards and which have not.
 
     elif menu_action == "Storage":
-        options = ["Check Storage Integrity"]
+        options = ["Check storage integrity"]
         action = Display.select_option_with_pointer(options, "Great! Select the specific option.", "SCVMUN CLI - Storage Menu")
 
         if action == "Check Storage Integrity":
             # Function to check if all data in distributed system is uniform and consistent. If not, display differences.
             Verification.verify_integrity_of_assignments()
-            
+
+    elif menu_action == "Finance":
+        options = ["Generate new invoices", "Move invoices"]
+        action = Display.select_option_with_pointer(options, "Great! Select the specific option.", "SCVMUN CLI - Finance Menu")
+
+        if action == "Generate new invoices":
+            generate_new_invoices()
+        elif action == "Move invoices":
+            move_invoices()
 
     elif menu_action == "Exit":
         Display.display("Exiting the SCVMUN CLI. Goodbye!")
