@@ -1,0 +1,7 @@
+google_api_python_client==2.204.1
+google_auth==2.63.7
+google_auth_oauthlib==1.6.0
+httplib2==0.32.1
+python-dotenv==1.2.5
+questionary==2.1.1
+requests==2.34.2
