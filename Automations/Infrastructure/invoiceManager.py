@@ -113,6 +113,14 @@ def read_final_invoice_summary(sheets, spreadsheet_id):
     )
     return dict(zip(FINAL_SUMMARY_CELLS.keys(), values))
 
+def read_invoice_information(sheets, spreadsheet_id, invoice_number):
+    """Returns {'school_name', 'advisor_name', 'advisor_email', 'advisor_phone', 'school_address', 'city_state_zip', 'date'} from an invoice tab."""
+    tab = invoice_tab_name(invoice_number)
+    values = sheets.read_cells(
+        spreadsheet_id,
+        [f"{tab}!{cell}" for cell in DETAIL_CELLS.values()],
+    )
+    return dict(zip(DETAIL_CELLS.keys(), values))
 
 def prepare_invoice(
     sheets,

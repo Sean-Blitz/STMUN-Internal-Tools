@@ -170,6 +170,26 @@ class DriveAPI(GoogleAPIs):
         return moved_folder["id"]
 
     @retry_on_http_error()
+    def rename_drive_folder(self, folder_id, new_name):
+        """
+        Renames a folder (or file) in Google Drive.
+
+        Args:
+            folder_id (str): ID of the folder to rename
+            new_name (str): New name for the folder
+
+        Returns:
+            str: The renamed folder ID
+        """
+        renamed_folder = self.service.files().update(
+            fileId=folder_id,
+            body={"name": new_name},
+            fields="id"
+        ).execute()
+
+        return renamed_folder["id"]
+
+    @retry_on_http_error()
     def share_doc_with_user(self, document_id, email, role="writer"):
         """
         Shares a Google Doc with another Google account.
@@ -227,6 +247,37 @@ class DriveAPI(GoogleAPIs):
                 break
 
         return folders
+
+    @retry_on_http_error()
+    def list_subfolders(self, parent_folder_id):
+        """
+        Returns every direct subfolder of a folder as Drive API file dictionaries.
+
+        Unlike get_subfolders_as_dict, nothing is filtered out, so callers can
+        inspect every historical folder inside a school folder.
+        """
+        subfolders = []
+        page_token = None
+
+        while True:
+            response = self.service.files().list(
+                q=(
+                    f"'{parent_folder_id}' in parents and "
+                    "mimeType = 'application/vnd.google-apps.folder' and "
+                    "trashed = false"
+                ),
+                fields="nextPageToken, files(id, name)",
+                pageSize=1000,
+                pageToken=page_token
+            ).execute()
+
+            subfolders.extend(response.get("files", []))
+
+            page_token = response.get("nextPageToken")
+            if not page_token:
+                break
+
+        return subfolders
 
     @retry_on_http_error()
     def find_sheet_id_by_name_contains(self, folder_id, name_contains):

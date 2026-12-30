@@ -1,5 +1,6 @@
 #If the code outputs nothing, check if there are any emails in the Finances Automation label.
 import os
+import random
 import sys
 from dataclasses import dataclass
 from enum import Enum
@@ -17,7 +18,7 @@ from Infrastructure import DocAPI
 from Infrastructure import AirtableAPI
 from Infrastructure import TodoList
 from Infrastructure import DisplayClass
-from Infrastructure.invoiceManager import prepare_invoice, read_invoice_financials
+from Infrastructure.invoiceManager import prepare_invoice, read_invoice_financials, read_invoice_information, invoice_tab_exists
 BASE_DIR = Path(__file__).resolve().parent
 CREDENTIALS_FILE = str(BASE_DIR / "credentials.json")
 TOKEN_FILE = str(BASE_DIR / "token.json")
@@ -115,7 +116,80 @@ def confirm_invoice_not_already_made(school_name: str) -> InvoiceFolderCheck:
             )
     return InvoiceFolderCheck(status=InvoiceFolderStatus.SCHOOL_FOLDER_MISSING)
 
-def folderfinding(sName, attending_ID = None) -> str | None:
+def find_random_scvmun_folder(folder_id: str) -> dict | None:
+    """Lists all subfolders of a folder and returns a random one with SCVMUN in its name."""
+    subfolders = CloudStorageAPI.list_subfolders(folder_id)
+    scvmun_folders = [folder for folder in subfolders if "SCVMUN" in folder["name"].upper()]
+    if not scvmun_folders:
+        return None
+
+    return random.choice(scvmun_folders)
+
+def normalize_city_state_zip(value) -> str:
+    """Normalizes city, state, zip text for comparison."""
+    return " ".join(str(value).replace(",", " ").lower().split())
+
+def read_previous_invoice_info(invoice_ID: str) -> dict | None:
+    """Reads the latest numbered invoice tab that has city, state, zip (C21)."""
+    for invoice_number in [3, 2, 1]:
+        if invoice_tab_exists(Sheets, invoice_ID, invoice_number):
+            invoice_info = read_invoice_information(Sheets, invoice_ID, invoice_number)
+            if invoice_info["city_state_zip"]:
+                return invoice_info
+    return None
+
+def fuzzy_find_folder(school_name: str, city_state_zip: str | None = None) -> str | None:
+    """Attempts to find a folder in the Not Attending folder that matches the school name using fuzzy matching."""
+    from fuzzywuzzy import process
+
+    not_attending_folders = CloudStorageAPI.get_subfolders_as_dict(NotAttendingFolderID)
+    folder_names = list(not_attending_folders.keys())
+    if not folder_names:
+        raise ValueError("No folders found in Not Attending folder. Please check the folder structure.")
+
+    match_name = school_name.replace("High School","").replace("School","").strip()
+    match_folder_names = [name.replace("High School","").replace("School","").strip() for name in folder_names]
+
+    fuzzy_dictionary = dict(zip(match_folder_names, folder_names))  # Map cleaned names back to original names
+
+    best_match, score = process.extractOne(match_name, match_folder_names) # type: ignore
+
+    if score >= 80:  # Adjust the threshold as needed
+        Display.display(f"Fuzzy match found for {school_name}: {best_match} (Score: {score}). Checking contents...")
+        best_match_ID = not_attending_folders[fuzzy_dictionary[best_match]]
+        # Now going into the folder to check if it contains the correct information
+        any_year_folder = find_random_scvmun_folder(best_match_ID)
+        if any_year_folder is None:
+            Display.display(f"No SCVMUN folder found in {fuzzy_dictionary[best_match]} for {school_name}. Please check manually.")
+            return None
+        Display.display(f"Checking previous folder: {any_year_folder['name']}.")
+        invoice_ID = CloudStorageAPI.find_sheet_id_by_name_contains(
+            folder_id=any_year_folder["id"],
+            name_contains="Invoice")
+        if invoice_ID is None:
+            Display.display(f"No previous invoice found in {any_year_folder['name']} for {school_name}. Please check manually.")
+            return None
+        Display.display(f"Checking previous invoice: https://docs.google.com/spreadsheets/d/{invoice_ID}")
+        previous_invoice_info = read_previous_invoice_info(invoice_ID)
+        if previous_invoice_info is None:
+            Display.display(f"No city, state, zip (C21) found in the previous invoice for {school_name}. Cannot confirm this is the same school; please check manually.")
+            return None
+
+        previous_city_state_zip = str(previous_invoice_info["city_state_zip"]).strip()
+        Display.display(f"Previous invoice is for {previous_invoice_info['school_name']} with city, state, zip: {previous_city_state_zip}.")
+        if city_state_zip is not None:
+            if normalize_city_state_zip(previous_city_state_zip) != normalize_city_state_zip(city_state_zip):
+                Display.display(f"City, state, zip in the previous invoice ({previous_city_state_zip}) does not match the current registration ({city_state_zip}). Not assuming this is the same school; please check manually.")
+                return None
+            Display.display(f"Assumption: {fuzzy_dictionary[best_match]} is the same school as {school_name}, based on matching city, state, zip (C21) in the previous invoice: {previous_city_state_zip}. Please verify.")
+        else:
+            Display.display(f"Assumption: {fuzzy_dictionary[best_match]} is the same school as {school_name}, based on the available city, state, zip (C21) in the previous invoice: {previous_city_state_zip}. Current registration city, state, zip was not provided for comparison. Please verify.")
+        return best_match_ID
+    else:
+        Display.display(f"No suitable fuzzy match found for {school_name}.")
+        return None
+
+def folderfinding(sName, attending_ID = None, city_state_zip = None) -> str | None:
     yearfolder = None
 
     if attending_ID is not None:
@@ -129,13 +203,19 @@ def folderfinding(sName, attending_ID = None) -> str | None:
             parent_folder_id= NotAttendingFolderID,
             search_string= sName.replace("High School","").replace("School","").strip()
         )
+    if findfolder is None: # attempts to fuzzy find
+        findfolder = fuzzy_find_folder(sName, city_state_zip)
 
     if findfolder != None: # folder already exists in Not Attending
         movedfolder = CloudStorageAPI.move_drive_folder(
             folder_id=findfolder,
             new_parent_folder_id= AttendingFolderID
         )
-        Display.display("Folder moved successfully. Check name regardless.")
+        CloudStorageAPI.rename_drive_folder(
+            folder_id=movedfolder,
+            new_name=sName
+        )
+        Display.display("Folder moved and renamed successfully. Check name regardless.")
         yearfolder = CloudStorageAPI.create_drive_folder(
             name=YearText,
             mime_type='application/vnd.google-apps.folder',
@@ -160,7 +240,7 @@ def folderfinding(sName, attending_ID = None) -> str | None:
         while not tryagain in ["y", "n"]:
             tryagain = Display.take_text_input("Invalid input. Try again? y/n").lower().strip()
         if tryagain == "y":
-            folderfinding(sName)
+            folderfinding(sName, city_state_zip=city_state_zip)
         else:            
             Display.display("Process cancelled.")
             raise RuntimeError("Folder lookup cancelled by user.")
@@ -184,6 +264,7 @@ def generate_new_invoices():
         sName, sAddress, aName, aPhoneNumber, aEmail, Balance, head_delegate_email, date = Database.search_records(record_id)
         city, state, zipCode, DelCount = Database.search_formResponse(record_id)
         state = statename(state)
+        cityStateZip = city + ", " + state + " " + zipCode
 
         print(f"Processing school: {sName}. Delegate count: {DelCount}. Balance: {Balance}.")
         independent = input("Independent registration? y/n. Exit to stop.").lower().strip()
@@ -200,7 +281,7 @@ def generate_new_invoices():
         if folder_check.status is InvoiceFolderStatus.INVOICE_EXISTS:
             continue
         elif folder_check.status is InvoiceFolderStatus.SCHOOL_FOLDER_MISSING:
-            yearfolder = folderfinding(sName)
+            yearfolder = folderfinding(sName, city_state_zip=cityStateZip)
         elif folder_check.status is InvoiceFolderStatus.YEAR_FOLDER_WITHOUT_INVOICE:
             assert folder_check.year_folder_id is not None
             yearfolder = folder_check.year_folder_id
@@ -247,7 +328,7 @@ def generate_new_invoices():
             advisor_email=aEmail,
             advisor_phone=aPhoneNumber,
             school_address=sAddress,
-            city_state_zip=city + ", " + state + " " + zipCode,
+            city_state_zip=cityStateZip,
             delegate_count=DelCount,
         )
 
