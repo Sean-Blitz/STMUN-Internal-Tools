@@ -1,6 +1,8 @@
 #If the code outputs nothing, check if there are any emails in the Finances Automation label.
 import os
 import sys
+from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -38,6 +40,20 @@ emailfolderID = os.getenv("emailfolderID")
 YearText = os.getenv("YearText")
 # -------------------------------------------------------
 
+class InvoiceFolderStatus(Enum):
+    INVOICE_EXISTS = "invoice_exists"
+    YEAR_FOLDER_WITHOUT_INVOICE = "year_folder_without_invoice"
+    SCHOOL_FOLDER_WITHOUT_YEAR = "school_folder_without_year"
+    SCHOOL_FOLDER_MISSING = "school_folder_missing"
+
+
+@dataclass(frozen=True)
+class InvoiceFolderCheck:
+    status: InvoiceFolderStatus
+    school_folder_id: str | None = None
+    year_folder_id: str | None = None
+    invoice_id: str | None = None
+
 def statename(state):
     statetempstore = state
     stateabbreviation = {"Alabama": "AL","Alaska": "AK","Arizona": "AZ","Arkansas": "AR","California": "CA","Colorado": "CO","Connecticut": "CT","Delaware": "DE","Florida": "FL","Georgia": "GA",
@@ -52,14 +68,64 @@ def statename(state):
         state = statetempstore
     return state
 
-def folderfinding(sName) -> str | None:
+def confirm_invoice_not_already_made(school_name: str) -> InvoiceFolderCheck:
+    """Confirms that the folder does not already exist in the Attending folder.
+    If it does, checks if the invoice has already been generated. If invoice is generated, put invoice in To-Do List and inform user.
+    """
+    check_attending = CloudStorageAPI.find_subfolder_id(
+        parent_folder_id=AttendingFolderID,
+        search_string=school_name.replace("High School","").replace("School","").strip()
+    )
+
+    if check_attending != None: # folder already exists in Attending
+        check_year_folder = CloudStorageAPI.find_subfolder_id(
+            parent_folder_id=check_attending,
+            search_string=YearText
+        )
+        if check_year_folder != None: # year folder already exists
+            invoice_ID = CloudStorageAPI.find_sheet_id_by_name_contains(
+                folder_id=check_year_folder,
+                name_contains="Invoice")
+            if invoice_ID:
+                Todo.place_invoice_link_in_todolist(school_name, f"https://docs.google.com/spreadsheets/d/{invoice_ID}")
+                Display.display(f"Invoice already exists for {school_name}. Link placed in To-Do List.")
+                return InvoiceFolderCheck(
+                    status=InvoiceFolderStatus.INVOICE_EXISTS,
+                    school_folder_id=check_attending,
+                    year_folder_id=check_year_folder,
+                    invoice_id=invoice_ID,
+                )
+            else: # year folder exists but no invoice found
+                Display.display(f"Folder for {school_name} already exists in Attending folder, but no invoice found in year folder.")
+                return InvoiceFolderCheck(
+                    status=InvoiceFolderStatus.YEAR_FOLDER_WITHOUT_INVOICE,
+                    school_folder_id=check_attending,
+                    year_folder_id=check_year_folder,
+                )
+        else: # year folder does not exist
+            Display.display(f"Folder for {school_name} already exists in Attending folder, but no year folder found.")
+            return InvoiceFolderCheck(
+                status=InvoiceFolderStatus.SCHOOL_FOLDER_WITHOUT_YEAR,
+                school_folder_id=check_attending,
+            )
+    return InvoiceFolderCheck(status=InvoiceFolderStatus.SCHOOL_FOLDER_MISSING)
+
+def folderfinding(sName, attending_ID = None) -> str | None:
     yearfolder = None
+
+    if attending_ID is not None:
+        yearfolder = CloudStorageAPI.create_drive_folder(
+            name=YearText,
+            mime_type='application/vnd.google-apps.folder',
+            parent_id=attending_ID
+        )
+        return yearfolder
     findfolder = CloudStorageAPI.find_subfolder_id(
             parent_folder_id= NotAttendingFolderID,
             search_string= sName.replace("High School","").replace("School","").strip()
         )
 
-    if findfolder != None:
+    if findfolder != None: # folder already exists in Not Attending
         movedfolder = CloudStorageAPI.move_drive_folder(
             folder_id=findfolder,
             new_parent_folder_id= AttendingFolderID
@@ -71,7 +137,7 @@ def folderfinding(sName) -> str | None:
             parent_id=movedfolder
         )
 
-    elif findfolder == None:
+    elif findfolder == None: # folder does not exist in Not Attending
         createdfolder = CloudStorageAPI.create_drive_folder(
             name= sName,
             mime_type='application/vnd.google-apps.folder',
@@ -125,7 +191,18 @@ def generate_new_invoices():
             Display.display("Process cancelled for this school.")
             continue
 
-        yearfolder = folderfinding(sName)
+        folder_check = confirm_invoice_not_already_made(sName)
+        if folder_check.status is InvoiceFolderStatus.INVOICE_EXISTS:
+            continue
+        elif folder_check.status is InvoiceFolderStatus.SCHOOL_FOLDER_MISSING:
+            yearfolder = folderfinding(sName)
+        elif folder_check.status is InvoiceFolderStatus.YEAR_FOLDER_WITHOUT_INVOICE:
+            assert folder_check.year_folder_id is not None
+            yearfolder = folder_check.year_folder_id
+        elif folder_check.status is InvoiceFolderStatus.SCHOOL_FOLDER_WITHOUT_YEAR:
+            assert folder_check.school_folder_id is not None
+            yearfolder = folderfinding(sName, attending_ID=folder_check.school_folder_id)
+
         CreateInvoice = lambda templateID, independent: CloudStorageAPI.copy_drive_file(
                     file_id=templateID,
                     destination_folder_id=yearfolder,
