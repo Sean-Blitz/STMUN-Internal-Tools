@@ -1,6 +1,11 @@
 import os
 import sys
 from dotenv import load_dotenv; load_dotenv()
+from pathlib import Path
+if __name__ == "__main__":
+    AUTOMATIONS_DIR = Path(__file__).resolve().parent.parent
+    if str(AUTOMATIONS_DIR) not in sys.path:
+        sys.path.insert(0, str(AUTOMATIONS_DIR))
 from Infrastructure import DriveAPI; CloudStorageAPI = DriveAPI()
 from Infrastructure import SheetAPI; Sheets = SheetAPI()
 from Infrastructure import DisplayClass; Display = DisplayClass()
@@ -154,8 +159,4 @@ def move_invoices():
         display_sheets_needing_edits()
 
 if __name__ == "__main__":
-    from pathlib import Path
-    AUTOMATIONS_DIR = Path(__file__).resolve().parent.parent
-    if str(AUTOMATIONS_DIR) not in sys.path:
-        sys.path.insert(0, str(AUTOMATIONS_DIR))
     move_invoices()

@@ -5,6 +5,11 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
+if __name__ == "__main__":
+    AUTOMATIONS_DIR = Path(__file__).resolve().parent.parent
+    if str(AUTOMATIONS_DIR) not in sys.path:
+        sys.path.insert(0, str(AUTOMATIONS_DIR))
+
 from dotenv import load_dotenv
 from Infrastructure import DriveAPI
 from Infrastructure import SheetAPI
@@ -273,7 +278,4 @@ def generate_new_invoices():
         Display.display("https://docs.google.com/document/d/" + docID)
 
 if __name__ == "__main__":
-    AUTOMATIONS_DIR = Path(__file__).resolve().parent.parent
-    if str(AUTOMATIONS_DIR) not in sys.path:
-        sys.path.insert(0, str(AUTOMATIONS_DIR))
     generate_new_invoices()
