@@ -140,7 +140,7 @@ def read_previous_invoice_info(invoice_ID: str) -> dict | None:
 
 def fuzzy_find_folder(school_name: str, city_state_zip: str | None = None) -> str | None:
     """Attempts to find a folder in the Not Attending folder that matches the school name using fuzzy matching."""
-    from fuzzywuzzy import process
+    from thefuzz import process
 
     not_attending_folders = CloudStorageAPI.get_subfolders_as_dict(NotAttendingFolderID)
     folder_names = list(not_attending_folders.keys())
