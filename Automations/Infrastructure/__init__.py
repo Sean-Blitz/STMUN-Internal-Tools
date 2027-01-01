@@ -12,5 +12,3 @@ from .GoogleAPIs import SheetsAPIManager
 from .Display.DisplayManager import DisplayClass
 
 from .CSV.CSVManager import CSV
-
-from .Airtable.AirtableAPIManager import AirtableAPI

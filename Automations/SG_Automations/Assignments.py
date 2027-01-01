@@ -3,8 +3,7 @@ from SG_Automations.Assignments_Sheets_Adapter import Assignments_to_Sheets, reg
 from Infrastructure import DisplayClass; Display = DisplayClass()
 from Infrastructure import TodoList; Todo = TodoList()
 from difflib import get_close_matches
-from dotenv import load_dotenv; load_dotenv()
-from SG_Automations.ServerRequests import ServerSession; server = ServerSession()
+from Infrastructure.ServerRequests import ServerSession; server = ServerSession()
 from SG_Automations import AssignmentsFunctions
 from SG_Automations import RosterConnector
 from SG_Automations import generateSuggestions
@@ -97,13 +96,6 @@ def assign_new_schools():
             Display.display(hashes)
         else:
             Display.display("No hashes received from server. Please check the server response for errors.")
-
-        while (cont := Display.take_text_input("Sync with secondary storage? (yes/no)")) != "yes":
-            cont = Display.take_text_input("Sync with secondary storage? (yes/no)")
-        if cont == "no":
-            Display.display("Sync skipped. Please make sure to sync manually.")
-        else:
-            AssignmentsFunctions.sync_with_secondary_storage(SchoolInfo, Delegates)
         
         while (cont := Display.take_text_input("Generate a roster and add assignments to it? (yes/no)")) != "yes":
             cont = Display.take_text_input("Generate a roster and add assignments to it? (yes/no)")
@@ -197,13 +189,11 @@ def add_delegates():
         if cont == "yes":
             hashes = server.request_hashes_for_new_delegates(SchoolInfo, Delegates)
             Display.display(hashes)
-            cont = Display.take_text_input("Proceed to add these delegates to the roster and sync with Airtable? (yes/no)")
+            cont = Display.take_text_input("Proceed to add these delegates to the roster? (yes/no)")
             while cont not in ["yes", "no"]:
                 cont = Display.take_text_input("Proceed to add these delegates to the roster? (yes/no)")
             if cont == "yes":
                 new_roster_ID = RosterConnector.add_delegates_to_existing_school_roster(selectedSchool, Delegates)
-                AssignmentsFunctions.sync_with_secondary_storage(SchoolInfo, Delegates)
-                Display.display("Delegates added to roster and synced with secondary storage.")
                 Display.display(f"Delegates added to roster. Please check it for errors: https://docs.google.com/spreadsheets/d/{new_roster_ID}/edit")
             else:
                 Display.display("Aborting roster update. Please check the sheet manually.")
@@ -277,7 +267,6 @@ def drop_delegates():
             )
         school_roster_ID = RosterConnector.find_existing_school_roster_ID(selectedSchool)
         Display.display(f"Go into the roster and delete the delegates manually: https://docs.google.com/spreadsheets/d/{school_roster_ID}/edit")
-        Display.display("Also, go into Airtable and make sure changes are done.")
         
     else:
         Display.display("The sheet for the school's assignments came back empty. Check the Assignments sheet.")

@@ -5,23 +5,21 @@ A few notes about the awards generation process:
     - Meaning that double delegation awards are shown twice. Keep this in mind at showing ceremony.
 """
 
-import os
 from collections import Counter
 
-from dotenv import load_dotenv
-
-from Infrastructure.GoogleAPIs.DriveAPIManager import DriveAPI; load_dotenv()
+from Infrastructure.GoogleAPIs.DriveAPIManager import DriveAPI
 from Infrastructure import DisplayClass
 from Infrastructure import SheetAPI
-from SG_Automations import ServerRequests
+from Infrastructure import ServerRequests
 from Infrastructure import SlideAPI
+from Infrastructure.config import return_env_variable
 SheetsAPI = SheetAPI()
 Display = DisplayClass()
 Slides = SlideAPI()
 Drive = DriveAPI()
 
-REGISTRATION_SHEET_ID = os.environ["REGISTRATION_SHEET_ID"]
-AWARD_SLIDE_ID = os.environ["AWARD_SLIDE_ID"]
+REGISTRATION_SHEET_ID = return_env_variable("REGISTRATION_SHEET_ID")
+AWARD_SLIDE_ID = return_env_variable("AWARD_SLIDE_ID")
 
 def _require_awards_env():
     missing = [

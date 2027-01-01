@@ -18,9 +18,6 @@ AUTOMATIONS_DIR = Path(__file__).resolve().parent.parent
 if str(AUTOMATIONS_DIR) not in sys.path:
     sys.path.insert(0, str(AUTOMATIONS_DIR))
 
-from dotenv import load_dotenv
-load_dotenv(Path(__file__).resolve().parent / ".env")
-
 from SG_Automations import Awards
 
 # (name in the Overview sheet, full name to print on the award slide)

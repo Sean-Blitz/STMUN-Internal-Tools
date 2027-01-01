@@ -1,10 +1,8 @@
-import os
-
 from Infrastructure import SheetAPI
 from Infrastructure import DisplayClass
 from Infrastructure import DriveAPI
 from Infrastructure import DocAPI
-from dotenv import load_dotenv; load_dotenv()
+from Infrastructure.config import return_env_variable
 from SG_Automations.DataManager import SchoolDelegates, SchoolInformation, ConferenceInformation
 
 SheetsAPI = SheetAPI()
@@ -13,11 +11,11 @@ Drive = DriveAPI()
 Docs = DocAPI()
 
 # ------------- Controls -----------------------
-AttendingFolderID = os.getenv("AttendingFolderID")
-model_roster_sheet_ID = os.getenv("model_roster_sheet_ID")
-email_folder_ID = os.getenv("RosterEmailsFolderID")
-email_template_ID = os.getenv("EmailTemplateID")
-YearName = os.getenv("YearName") 
+AttendingFolderID = return_env_variable("AttendingFolderID")
+model_roster_sheet_ID = return_env_variable("model_roster_sheet_ID")
+email_folder_ID = return_env_variable("RosterEmailsFolderID")
+email_template_ID = return_env_variable("EmailTemplateID")
+YearName = return_env_variable("YearName")
 
 def generate_roster_and_add_assignments_to_it(Delegates: SchoolDelegates, schoolname: str):
     """

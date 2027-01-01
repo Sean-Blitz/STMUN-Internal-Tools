@@ -1,6 +1,4 @@
-import os
 import sys
-from dotenv import load_dotenv; load_dotenv()
 from pathlib import Path
 if __name__ == "__main__":
     AUTOMATIONS_DIR = Path(__file__).resolve().parent.parent
@@ -9,17 +7,16 @@ if __name__ == "__main__":
 from Infrastructure import DriveAPI; CloudStorageAPI = DriveAPI()
 from Infrastructure import SheetAPI; Sheets = SheetAPI()
 from Infrastructure import DisplayClass; Display = DisplayClass()
+from Infrastructure.config import return_env_variable
 from Infrastructure.invoiceManager import (FINAL_INVOICE_TAB, final_invoice_exists,
     finalize_invoice, invoice_tab_exists, invoice_tab_name, rollover_invoice)
 
 #--------------------- Controls ------------------------
-AttendingFolderID = os.getenv("AttendingFolderID")  
-YearText = os.getenv("YearText")
-fullyPaidInvoiceFolderID = os.getenv("fullyPaidInvoiceFolderID")
-partiallyPaidInvoiceFolderID = os.getenv("partiallyPaidInvoiceFolderID")
-unpaidInvoiceFolderID = os.getenv("unpaidInvoiceFolderID")
-if fullyPaidInvoiceFolderID is None or partiallyPaidInvoiceFolderID is None or unpaidInvoiceFolderID is None:
-    raise EnvironmentError("One or more of the folder IDs for final invoices (fullyPaidInvoiceFolderID, partiallyPaidInvoiceFolderID, unpaidInvoiceFolderID) are not set in the environment variables. Please set them in your .env file.")
+AttendingFolderID = return_env_variable("AttendingFolderID")
+YearText = return_env_variable("YearText")
+fullyPaidInvoiceFolderID = return_env_variable("fullyPaidInvoiceFolderID")
+partiallyPaidInvoiceFolderID = return_env_variable("partiallyPaidInvoiceFolderID")
+unpaidInvoiceFolderID = return_env_variable("unpaidInvoiceFolderID")
 #-------------------------------------------------------
 
 def inputcheck(input_text, valid):

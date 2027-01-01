@@ -1,13 +1,12 @@
-import os
 import sys
-from dotenv import load_dotenv; load_dotenv()
 from Infrastructure import DisplayClass
 from Infrastructure import SheetAPI
+from Infrastructure.config import return_env_variable
 from DataManager import SchoolDelegates, SchoolInformation, ConferenceInformation
 
 # ---------------- Controls --------------------
-env1 = os.getenv("REGISTRATION_SHEET_ID")
-env2 = os.getenv("award_sheet_ID")
+env1 = return_env_variable("REGISTRATION_SHEET_ID")
+env2 = return_env_variable("award_sheet_ID")
 registration_sheet_ID = env1 if env1 is not None else sys.exit("Error: 'registration_sheet_ID' not found in environment variables. Please set this variable in your .env file.")
 award_sheet_ID = env2 if env2 is not None else sys.exit("Error: 'award_sheet_ID' not found in environment variables. Please set this variable in your .env file.")
 registrationSheetResponsesName = "Responses" # Name of the tab in the registration sheet that contains the responses.

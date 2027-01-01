@@ -1,25 +1,23 @@
 import csv
 from pathlib import Path
 import sys
-import os
 import time
 AUTOMATIONS_DIR = Path(__file__).resolve().parent.parent
 if str(AUTOMATIONS_DIR) not in sys.path:
     sys.path.insert(0, str(AUTOMATIONS_DIR))
-from dotenv import load_dotenv
 from Infrastructure import DriveAPI
 from Infrastructure import SheetAPI
 from Infrastructure import DisplayClass
+from Infrastructure.config import return_env_variable
 from Infrastructure.invoiceManager import FINAL_INVOICE_TAB, read_final_invoice_summary
 #These four are other .py files with the proper functions called here.
 
 storage = DriveAPI()
 SheetsAPI = SheetAPI()
 Display = DisplayClass()
-load_dotenv()
 
-AttendingFolderID = os.getenv("AttendingFolderID")
-YearText = os.getenv("YearText")
+AttendingFolderID = return_env_variable("AttendingFolderID")
+YearText = return_env_variable("YearText")
 if not AttendingFolderID or not YearText:
     Display.display("No AttendingFolderID or YearText provided in the .env file. Please set them.")
     sys.exit(1)

@@ -1,17 +1,13 @@
-import os
 import re
 import random
 from SG_Automations.Assignments_Sheets_Adapter import Assignments_to_Sheets, interpret_yes_no
 from Infrastructure import DisplayClass
 from Infrastructure import CSV
-from Infrastructure import AirtableAPI
 from SG_Automations.DataManager import ConferenceInformation, SchoolInformation, SchoolDelegates
-from dotenv import load_dotenv; load_dotenv()
 
 SheetsAPI = Assignments_to_Sheets()
 Display = DisplayClass()
 Storage = CSV()
-SecondaryStorage = AirtableAPI()
 
 def verify_committee_number_input(GA, Specialized):
     if '\x1b' in GA:
@@ -386,47 +382,3 @@ def add_assignments(Delegates: SchoolDelegates, ConferenceInfo: ConferenceInform
         if type(new_country) is not str:
             raise ValueError(f"Invalid country assignment for delegate {delegate_key}. Expected a string, got {type(new_country)}.")
         update_delegates(new_country, old_country, delegate_key, current_comm, ConferenceInfo, Delegates)
-
-def sync_with_secondary_storage(SchoolInfo: SchoolInformation, Delegates: SchoolDelegates):
-    """
-    Syncs finalassignments with Airtable using requests. 
-    Parses delegate keys, searches for record IDs, links 'Committee Assigned - dropdown'
-    (the writable linked-record field; 'Committee Assigned' itself is a read-only formula),
-    and updates the 'Country' text field via REST API.
-    """
-    base_id = os.getenv("AirtableBaseID")
-    table_name = os.getenv("DELEGATES_TABLE_NAME")
-    if base_id is None or table_name is None:
-        raise RuntimeError("Airtable base ID or table name not set in environment variables.")
-
-    for delegate_key, committee, country in zip(Delegates.number, Delegates.committee.values(), Delegates.country.values()):
-
-        # Parse "School Name - #1"
-        school_name = SchoolInfo.schoolname
-
-        if '\'' in school_name or '\"' in school_name:
-            school_name = school_name.replace('\'', '\\\'').replace('\"', '\\\"')
-
-        # Retrieve record_id from Airtable
-        record_id = SecondaryStorage.find_airtable_record_id(base_id=base_id, table_name=table_name, school_name=school_name, delegate_num=str(delegate_key))
-
-        if not record_id:
-            Display.display(f"Warning: No matching record found for '{school_name}' (Delegate #{delegate_key})")
-            continue
-
-        # 1. Link the committee record via the writable linked-record field.
-        # 'Committee Assigned' is a formula field and cannot be written to.
-        if committee:
-            SecondaryStorage.link_record_by_name(
-                base_id=base_id,
-                main_table_name=table_name,
-                record_id=record_id,
-                field_name="Committee Assigned - dropdown",
-                target_table_name = "Committees",
-                target_name_field = "Committee Name",
-                search_string = committee
-            )
-
-        # 2. Update 'Country' (text field) via HTTP PATCH request
-        if country:
-            SecondaryStorage.update_airtable_text_field(base_id=base_id, table_name=table_name, record_id=record_id, field_name="Country", value=country)

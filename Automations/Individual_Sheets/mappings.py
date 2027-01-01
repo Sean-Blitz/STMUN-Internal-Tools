@@ -12,32 +12,31 @@ AUTOMATIONS_DIR = Path(__file__).resolve().parent.parent
 if str(AUTOMATIONS_DIR) not in sys.path:
     sys.path.insert(0, str(AUTOMATIONS_DIR))
 
-import os
 import time
-from dotenv import load_dotenv; load_dotenv()
 from Infrastructure import SheetAPI
 from Infrastructure import DriveAPI
 from Infrastructure import DisplayClass; Display = DisplayClass()
+from Infrastructure.config import return_env_variable
 
 SheetsAPI = SheetAPI()
 Drive = DriveAPI()
-AttendanceSheetID = os.environ["AttendanceSheetID"]
-drive_folder_ID = os.environ["drive_folder_ID"]
-template_file_id = os.environ["individualized_dashboard_template_file_id"]
+AttendanceSheetID = return_env_variable("AttendanceSheetID")
+drive_folder_ID = return_env_variable("drive_folder_ID")
+template_file_id = return_env_variable("individualized_dashboard_template_file_id")
 thursday_meeting_column_indicator = "Thu"
 wednesday_meeting_column_indicator = "Wed"
 REBUILD_EVERY = 25  # Rebuild the API clients every N delegates to get fresh connections
 
 class IndividualSheetData:
     def __init__(self):
-        self.gmunc_cost = os.environ["GMUNCcost"]
-        self.smunc_cost = os.environ["SMUNCcost"]
-        self.pacmun_cost = os.environ["PACMUNcost"]
-        self.scvmun_cost = os.environ["SCVMUNcost"]
-        self.nhsmun_cost = os.environ["NHSMUNcost"]
-        self.international_cost = os.environ["Internationalcost"]
-        self.bmunc_cost = os.environ["BMUNcost"]
-        self.dmunc_cost = os.environ["DMUNCcost"]
+        self.gmunc_cost = return_env_variable("GMUNCcost")
+        self.smunc_cost = return_env_variable("SMUNCcost")
+        self.pacmun_cost = return_env_variable("PACMUNcost")
+        self.scvmun_cost = return_env_variable("SCVMUNcost")
+        self.nhsmun_cost = return_env_variable("NHSMUNcost")
+        self.international_cost = return_env_variable("Internationalcost")
+        self.bmunc_cost = return_env_variable("BMUNcost")
+        self.dmunc_cost = return_env_variable("DMUNCcost")
         self.thursday_meetings_column_in_individual_sheet = "J"
         self.wednesday_meetings_column_in_individual_sheet = "M"
         self.wednesday_meetings_date_column_in_individual_sheet = "L"

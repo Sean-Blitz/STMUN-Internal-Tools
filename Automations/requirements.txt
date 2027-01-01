@@ -6,3 +6,4 @@ python-dotenv==1.2.5
 questionary==2.1.1
 requests==2.34.2
 thefuzz==0.22.1
+python-dateutil==2.8.2
