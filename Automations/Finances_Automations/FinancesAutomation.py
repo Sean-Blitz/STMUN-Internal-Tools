@@ -12,13 +12,13 @@ if __name__ == "__main__":
         sys.path.insert(0, str(AUTOMATIONS_DIR))
 
 from dotenv import load_dotenv
+from Infrastructure import MasterSheetManager
 from Infrastructure import DriveAPI
 from Infrastructure import SheetAPI
 from Infrastructure import DocAPI
-from Infrastructure import AirtableAPI
 from Infrastructure import TodoList
 from Infrastructure import DisplayClass
-from Infrastructure.invoiceManager import prepare_invoice, read_invoice_financials, read_invoice_information, invoice_tab_exists
+from Infrastructure.invoiceManager import prepare_invoice, read_invoice_information, invoice_tab_exists
 BASE_DIR = Path(__file__).resolve().parent
 CREDENTIALS_FILE = str(BASE_DIR / "credentials.json")
 TOKEN_FILE = str(BASE_DIR / "token.json")
@@ -26,7 +26,6 @@ TOKEN_FILE = str(BASE_DIR / "token.json")
 CloudStorageAPI = DriveAPI(CREDENTIALS_FILE=CREDENTIALS_FILE, TOKEN_FILE=TOKEN_FILE)
 Sheets = SheetAPI(CREDENTIALS_FILE=CREDENTIALS_FILE, TOKEN_FILE=TOKEN_FILE)
 Document = DocAPI(CREDENTIALS_FILE=CREDENTIALS_FILE, TOKEN_FILE=TOKEN_FILE)
-Database = AirtableAPI()
 Todo = TodoList()
 Display = DisplayClass()
 load_dotenv()
@@ -259,14 +258,14 @@ def generate_new_invoices():
     schools_requiring_invoices: list[str] = Todo.find_all_schools_requiring_invoice()
 
     for school in schools_requiring_invoices:
-        record_id = Database.get_field_by_name(search_name=school, search_column="School Name", return_column="Record ID")
 
-        sName, sAddress, aName, aPhoneNumber, aEmail, Balance, head_delegate_email, date = Database.search_records(record_id)
-        city, state, zipCode, DelCount = Database.search_formResponse(record_id)
-        state = statename(state)
-        cityStateZip = city + ", " + state + " " + zipCode
+        try:
+            school_info = MasterSheetManager.get_school_information(Sheets, school)
+        except ValueError as e:
+            Display.display(f"Error occurred while fetching school information: {e}")
+            continue
 
-        print(f"Processing school: {sName}. Delegate count: {DelCount}. Balance: {Balance}.")
+        print(f"Processing school: {school_info.school_name}. Delegate count: {school_info.number_of_delegates}.")
         independent = input("Independent registration? y/n. Exit to stop.").lower().strip()
         if independent == "exit":
             Display.display("Process cancelled.")
@@ -277,22 +276,22 @@ def generate_new_invoices():
             Display.display("Process cancelled for this school.")
             continue
 
-        folder_check = confirm_invoice_not_already_made(sName)
+        folder_check = confirm_invoice_not_already_made(school_info.school_name)
         if folder_check.status is InvoiceFolderStatus.INVOICE_EXISTS:
             continue
         elif folder_check.status is InvoiceFolderStatus.SCHOOL_FOLDER_MISSING:
-            yearfolder = folderfinding(sName, city_state_zip=cityStateZip)
+            yearfolder = folderfinding(school_info.school_name, city_state_zip=school_info.city_state_zip)
         elif folder_check.status is InvoiceFolderStatus.YEAR_FOLDER_WITHOUT_INVOICE:
             assert folder_check.year_folder_id is not None
             yearfolder = folder_check.year_folder_id
         elif folder_check.status is InvoiceFolderStatus.SCHOOL_FOLDER_WITHOUT_YEAR:
             assert folder_check.school_folder_id is not None
-            yearfolder = folderfinding(sName, attending_ID=folder_check.school_folder_id)
+            yearfolder = folderfinding(school_info.school_name, attending_ID=folder_check.school_folder_id)
 
         CreateInvoice = lambda templateID, independent: CloudStorageAPI.copy_drive_file(
                     file_id=templateID,
                     destination_folder_id=yearfolder,
-                    new_name=f"Invoice - {sName}" + (" - Independent" if independent == "y" else ""))
+                    new_name=f"Invoice - {school_info.school_name}" + (" - Independent" if independent == "y" else ""))
 
         if "-" in str(date):
             splitter = "-"
@@ -323,33 +322,29 @@ def generate_new_invoices():
             Sheets,
             newInvoice,
             invoiceNumber,
-            school_name=sName,
-            advisor_name=aName,
-            advisor_email=aEmail,
-            advisor_phone=aPhoneNumber,
-            school_address=sAddress,
-            city_state_zip=cityStateZip,
-            delegate_count=DelCount,
+            school_name=school_info.school_name,
+            advisor_name=school_info.advisor_name,
+            advisor_email=school_info.advisor_email,
+            advisor_phone=school_info.advisor_phone,
+            school_address=school_info.street_address,
+            city_state_zip=school_info.city_state_zip,
+            delegate_count=school_info.number_of_delegates,
         )
-
-        invoice_financials = read_invoice_financials(Sheets, newInvoice, invoiceNumber)
-        if int(invoice_financials["balance"]) != Balance:
-            Display.display("Subtotal mismatch error.")
 
         sheeturl = "https://docs.google.com/spreadsheets/d/" + newInvoice
         Display.display(sheeturl)
         try:
-            Todo.place_invoice_link_in_todolist(sName, sheeturl)
+            Todo.place_invoice_link_in_todolist(school_info.school_name, sheeturl)
         except Exception as e:
             Display.display(f"Error placing invoice link in todo list: {e}")
 
         docID = CloudStorageAPI.copy_drive_file(
             file_id=emailtemplate,
             destination_folder_id=emailfolderID,
-            new_name=f"{sName} Email"
+            new_name=f"{school_info.school_name} Email"
         )
 
-        Document.fill_doc_placeholders(document_id=docID,aEmail = aEmail,schoolName = sName,sheeturl = sheeturl, headDelegateEmail = head_delegate_email)
+        Document.fill_doc_placeholders(document_id=docID,aEmail = school_info.advisor_email,schoolName = school_info.school_name,sheeturl = sheeturl, headDelegateEmail = school_info.head_delegate_email)
 
         Display.display("Email draft created.")
         keepgoing()

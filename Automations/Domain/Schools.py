@@ -1,24 +1,27 @@
 from dataclasses import dataclass, field
 from dateutil import parser
+from datetime import datetime
 
 @dataclass()
 class SchoolInfo:
     school_name: str
-    registration_date: str # type: ignore[assignment]
-    _registration_date: str = field(init=False, repr=False)
-    street_address: str | None
-    city: str | None
-    state: str | None
-    zip_code: str | None
-    advisor_name: str | None
-    advisor_phone: str | None
-    advisor_email: str | None
-    head_delegate_name: str | None
-    head_delegate_phone: str | None
-    head_delegate_email: str | None
+    street_address: str
+    city: str
+    state: str
+    zip_code: str
+    advisor_name: str
+    advisor_phone: str
+    advisor_email: str
+    head_delegate_name: str
+    head_delegate_phone: str
+    head_delegate_email: str
     number_of_delegates: int # type: ignore[assignment]
     _number_of_delegates: int = field(init=False, repr=False)
     preferred_countries: list[str] = field(default_factory=list)
+    city_state_zip: str = field(init=False)
+
+    def __post_init__(self):
+        self.city_state_zip = f"{self.city}, {self.state} {self.zip_code}"
 
     @property
     def number_of_delegates(self) -> int:

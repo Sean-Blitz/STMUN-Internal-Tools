@@ -123,7 +123,7 @@ class SheetAPI(GoogleAPIs):
         return collected_data
 
     @retry_on_http_error()
-    def find_row_by_string(self, spreadsheet_id, sheet_name, column_letter, search_string):
+    def find_row_by_string(self, spreadsheet_id, sheet_name, column_letter, search_string) -> int | None:
         """
         Searches down a specific column in Google Sheets for a string value
         and returns its 1-indexed row number.
