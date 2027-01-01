@@ -1,8 +1,11 @@
 import os
-from GoogleAPIs.SheetsAPIManager import SheetAPI
+from .GoogleAPIs.SheetsAPIManager import SheetAPI
 from pathlib import Path
 from dotenv import load_dotenv
-from ..Domain.Schools import SchoolInfo
+try:
+    from ..Domain.Schools import SchoolInfo
+except ImportError:  # imported as the top-level `Infrastructure` package
+    from Domain.Schools import SchoolInfo
 
 env_path = Path(__file__).resolve().parent.parent
 load_dotenv(dotenv_path=env_path / ".env")
@@ -95,15 +98,23 @@ def get_all_financial_information(sheet: SheetAPI, school_name: str | None = Non
     If school name is passed, returns only that school's financial information.
     """
     if school_name is None:
-        # Fetch all rows in the financial tab
-        all_rows = sheet.read_cells(spreadsheet_id=MASTER_SHEET_ID, cell_list=[f"{FINANCIAL_INFO_TAB_NAME}!{x}2:{x}" for x in financial_data_columns.values()])
+        # Read each column from row 2 down. read_cells() only returns the first
+        # cell of each range, so it cannot be used for whole columns.
+        columns = {
+            field: sheet.get_column_data(
+                MASTER_SHEET_ID, FINANCIAL_INFO_TAB_NAME, column_letter, 2
+            )
+            for field, column_letter in financial_data_columns.items()
+        }
         financial_info = {}
-        for row in all_rows:
-            school_name = row[0]
-            financial_info[school_name] = {
-                "balance": _to_float(row[1]),
-                "payments": _to_float(row[2]),
-                "refunds": _to_float(row[3])
+        for index, raw_school_name in enumerate(columns["school_name"]):
+            if raw_school_name is None or not str(raw_school_name).strip():
+                continue
+            name = str(raw_school_name).strip()
+            financial_info[name] = {
+                "Balance": _to_float(_column_value(columns, "balance", index)),
+                "Payments": _to_float(_column_value(columns, "payments", index)),
+                "Refunds": _to_float(_column_value(columns, "refunds", index)),
             }
         return financial_info
     else:
@@ -119,8 +130,13 @@ def get_all_financial_information(sheet: SheetAPI, school_name: str | None = Non
         
         return {
             school_name: {
-                "balance": _to_float(row_data[1]),
-                "payments": _to_float(row_data[2]),
-                "refunds": _to_float(row_data[3])
+                "Balance": _to_float(row_data[1]),
+                "Payments": _to_float(row_data[2]),
+                "Refunds": _to_float(row_data[3])
             }
         }
+
+def _column_value(columns: dict[str, list], field: str, index: int):
+    """Returns a column's value at a row, or None when that column ended earlier."""
+    values = columns[field]
+    return values[index] if index < len(values) else None

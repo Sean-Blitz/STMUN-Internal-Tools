@@ -1,1 +1,1 @@
-from Schools import SchoolInfo
+from .Schools import SchoolInfo

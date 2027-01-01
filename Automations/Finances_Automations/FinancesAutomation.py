@@ -35,7 +35,7 @@ load_dotenv()
 EARLY_REGISTRATION_START_DATE = date.fromisoformat(os.environ["EARLY_REGISTRATION_START_DATE"])
 REGULAR_REGISTRATION_START_DATE = date.fromisoformat(os.environ["REGULAR_REGISTRATION_START_DATE"])
 LATE_REGISTRATION_START_DATE = date.fromisoformat(os.environ["LATE_REGISTRATION_START_DATE"])
-REGISTRATION_END_DATE = date.fromisoformat(os.environ["LATE_REGISTRATION_END_DATE"])
+REGISTRATION_END_DATE = date.fromisoformat(os.environ["REGISTRATION_END_DATE"])
 table_name = "Form Response"
 AttendingFolderID = os.getenv("AttendingFolderID")  #change these two when years change.
 NotAttendingFolderID = os.getenv("NotAttendingFolderID")
@@ -269,6 +269,9 @@ def generate_new_invoices():
         except ValueError as e:
             Display.display(f"Error occurred while fetching school information: {e}")
             continue
+        # Invoices use the state abbreviation, as the pre-migration flow did.
+        school_info.state = statename(school_info.state)
+        school_info.city_state_zip = f"{school_info.city}, {school_info.state} {school_info.zip_code}"
 
         print(f"Processing school: {school_info.school_name}. Delegate count: {school_info.number_of_delegates}.")
         independent = input("Independent registration? y/n. Exit to stop.").lower().strip()
@@ -298,15 +301,16 @@ def generate_new_invoices():
                     destination_folder_id=yearfolder,
                     new_name=f"Invoice - {school_info.school_name}" + (" - Independent" if independent == "y" else ""))
 
-        if school_info.registration_date < EARLY_REGISTRATION_START_DATE:
+        registration_date = school_info.registration_date.date()
+        if registration_date < EARLY_REGISTRATION_START_DATE:
             raise ValueError(f"Registration date {school_info.registration_date} is before the early registration period. Check environment configurations!")
-        elif school_info.registration_date < REGULAR_REGISTRATION_START_DATE: 
+        elif registration_date < REGULAR_REGISTRATION_START_DATE:
             newInvoice = CreateInvoice(template1_independent if independent == "y" else template1_school, independent)
             invoiceNumber = 1
-        elif school_info.registration_date < LATE_REGISTRATION_START_DATE: 
+        elif registration_date < LATE_REGISTRATION_START_DATE:
             newInvoice = CreateInvoice(template2_independent if independent == "y" else template2_school, independent)
             invoiceNumber = 2
-        elif school_info.registration_date <= REGISTRATION_END_DATE:
+        elif registration_date <= REGISTRATION_END_DATE:
             newInvoice = CreateInvoice(template3_independent if independent == "y" else template3_school, independent)
             invoiceNumber = 3
         else:

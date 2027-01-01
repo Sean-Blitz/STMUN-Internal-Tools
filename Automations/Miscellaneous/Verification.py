@@ -11,7 +11,6 @@ from Infrastructure import MasterSheetManager
 from Infrastructure import ServerRequests
 
 from dotenv import load_dotenv; load_dotenv()
-DELEGATES_TABLE_NAME = os.environ["DELEGATES_TABLE_NAME"]
 MASTER_SHEET_ID = os.environ["REGISTRATION_SHEET_ID"]
 ROSTER_SHEET_NAME = "Sheet1"
 ATTENDING_FOLDER_ID = os.environ["AttendingFolderID"]
@@ -32,7 +31,9 @@ def _split_country_and_committee(assignments: list, school, storage_type) -> lis
 
 def _fetch_assignments_data_from_MUNSTer() -> dict[str, list[tuple[str, str]]]:
     session = ServerRequests.ServerSession()
-    return session.get_schools_detail()[0]
+    assignments = session.get_schools_detail()[0]
+    # Match the old Airtable source: only schools with at least one assignment.
+    return {school: school_assignments for school, school_assignments in assignments.items() if school_assignments}
 
 def _fetch_data_from_main_google_sheet() -> dict[str, list[tuple[str, str]]]:
     ASSIGNMENT_START_ROW = 3

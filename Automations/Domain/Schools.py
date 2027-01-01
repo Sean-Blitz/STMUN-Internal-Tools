@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from dateutil import parser
 from datetime import datetime
 
-@dataclass()
+@dataclass(init=False)
 class SchoolInfo:
     school_name: str
     registration_date: datetime # type: ignore[assignment]
@@ -21,6 +21,39 @@ class SchoolInfo:
     _number_of_delegates: int = field(init=False, repr=False)
     preferred_countries: list[str] = field(default_factory=list)
     city_state_zip: str = field(init=False)
+
+    def __init__(
+        self,
+        school_name: str,
+        registration_date: str,
+        street_address: str,
+        city: str,
+        state: str,
+        zip_code: str,
+        advisor_name: str,
+        advisor_phone: str,
+        advisor_email: str,
+        head_delegate_name: str,
+        head_delegate_phone: str,
+        head_delegate_email: str,
+        number_of_delegates: str | int,
+        preferred_countries: list[str] | None = None,
+    ):
+        self.school_name = school_name
+        self.street_address = street_address
+        self.city = city
+        self.state = state
+        self.zip_code = zip_code
+        self.advisor_name = advisor_name
+        self.advisor_phone = advisor_phone
+        self.advisor_email = advisor_email
+        self.head_delegate_name = head_delegate_name
+        self.head_delegate_phone = head_delegate_phone
+        self.head_delegate_email = head_delegate_email
+        self.preferred_countries = list(preferred_countries) if preferred_countries is not None else []
+        self.registration_date = registration_date
+        self.number_of_delegates = number_of_delegates
+        self.__post_init__()
 
     def __post_init__(self):
         self.city_state_zip = f"{self.city}, {self.state} {self.zip_code}"

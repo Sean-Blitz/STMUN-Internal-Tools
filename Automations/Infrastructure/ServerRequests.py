@@ -426,8 +426,10 @@ class ServerSession:
             )
             delegates = detail.get("delegates") or []
             assignments[school_name] = [
-                (delegate.get("country", ""), delegate.get("committee", ""))
+                (country, committee)
                 for delegate in delegates
+                if (country := str(delegate.get("country") or "").strip())
+                and (committee := str(delegate.get("committee") or "").strip())
             ]
             school_details[school_name] = detail
 
