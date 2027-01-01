@@ -7,10 +7,10 @@ from Infrastructure import SheetAPI; SheetsAPI = SheetAPI()
 from Infrastructure import DriveAPI; Drive = DriveAPI()
 from Infrastructure.invoiceManager import read_invoice_financials
 from Infrastructure.utilities import retry_on_http_error
+from Infrastructure import MasterSheetManager
 from Infrastructure import ServerRequests
 
 from dotenv import load_dotenv; load_dotenv()
-AIRTABLE_BASE_ID = os.environ["AirtableBaseID"]
 DELEGATES_TABLE_NAME = os.environ["DELEGATES_TABLE_NAME"]
 MASTER_SHEET_ID = os.environ["REGISTRATION_SHEET_ID"]
 ROSTER_SHEET_NAME = "Sheet1"
@@ -125,7 +125,7 @@ def _find_all_schools_from_data_sources(*sources: dict[str, list[tuple[str, str]
     return all_schools
 
 def _compare_schools_list(MUNSTer_assignments: dict[str, list[tuple[str, str]]], sheet_assignments: dict[str, list[tuple[str, str]]]):
-    """Checks if the same school names exist in both Airtable and the Google Sheet. If not, adds an error to detected_errors."""
+    """Checks if the same school names exist in both MUNSTer and the Google Sheet. If not, adds an error to detected_errors."""
     # Only schools that actually have at least one assignment are compared here;
     # a school with an empty row on one side is still covered by the per-school
     # missing-data checks below.
@@ -133,9 +133,9 @@ def _compare_schools_list(MUNSTer_assignments: dict[str, list[tuple[str, str]]],
     sheet_schools = {school for school, assignments in sheet_assignments.items() if assignments}
 
     for school in sorted(MUNSTer_schools - sheet_schools):
-        detected_errors.append(f"School '{school}' has assigned delegates in Airtable but no assignments in the Google Sheet.")
+        detected_errors.append(f"School '{school}' has assigned delegates in MUNSTer but no assignments in the Google Sheet.")
     for school in sorted(sheet_schools - MUNSTer_schools):
-        detected_errors.append(f"School '{school}' has assignments in the Google Sheet but no assigned delegates in Airtable.")
+        detected_errors.append(f"School '{school}' has assignments in the Google Sheet but no assigned delegates in MUNSTer.")
 
 def _compare_assignment_sources(school: str, source_a_name: str, source_a: list[tuple[str, str]], source_b_name: str, source_b: list[tuple[str, str]]):
     """Compares two assignment lists for one school, counting duplicate assignments."""
@@ -151,22 +151,22 @@ def _compare_assignment_sources(school: str, source_a_name: str, source_a: list[
 
 def _fetch_financial_data_from_main_sheet() -> dict[str, dict[str, float]]:
     """
-    Returns a list of dictionaries, with data inside "fields" key. Each dictionary has keys "Balance", "Payments", and "Refunds", floats as values.
+    Returns a dictionary of dictionaries, with data inside "fields" key. Each dictionary has keys "Balance", "Payments", and "Refunds", floats as values.
     """
-    pass # not implemented yet
+    return MasterSheetManager.get_all_financial_information(SheetsAPI)
 
 def verify_integrity_of_assignments():
     """
-    Looks through the Google Sheet, Airtable, and rosters to ensure that all data is consistent and uniform. If not, displays the differences.
-    1. Look through Airtable for all assignments, returned as a Python object: {school_name: [(country, committee), ...], ...}.
+    Looks through the Google Sheet, MUNSTer, and rosters to ensure that all data is consistent and uniform. If not, displays the differences.
+    1. Look through MUNSTer for all assignments, returned as a Python object: {school_name: [(country, committee), ...], ...}.
     2. Look through the main Google Sheet for all assignments, returned as a Python object: {school_name: [(country, committee), ...], ...}.
     3. Look through the TodoList for all roster links. Keep them in a list, and be sure to strip the URL to just the ID.
-    4. For each school, look through the roster to pull data. Then compare to that from Airtable and the main Google Sheet.
+    4. For each school, look through the roster to pull data. Then compare to that from MUNSTer and the main Google Sheet.
         - Display any errors by school. State missing data, not extra data. If all data is consistent, display a success message.
     5. Look through the invoices to ensure that counts are accurate. If not, display the differences.
     """
     detected_errors.clear()
-    Display.display("This script will check the integrity of assignments and financial data across Airtable, the main Google Sheet, the rosters, and the invoices.")
+    Display.display("This script will check the integrity of assignments and financial data across MUNSTer, the main Google Sheet, the rosters, and the invoices.")
     Display.display("Any errors found will not stop the script; they will be displayed at the end for you to review.")
     cont = Display.take_text_input("Do you want to continue? (yes/no)")
     if cont.lower().strip() != "yes" and cont.lower().strip() != "y":
