@@ -153,7 +153,7 @@ def _fetch_financial_data_from_main_sheet() -> dict[str, dict[str, float]]:
     """
     Returns a list of dictionaries, with data inside "fields" key. Each dictionary has keys "Balance", "Payments", and "Refunds", floats as values.
     """
-    pass
+    pass # not implemented yet
 
 def verify_integrity_of_assignments():
     """
