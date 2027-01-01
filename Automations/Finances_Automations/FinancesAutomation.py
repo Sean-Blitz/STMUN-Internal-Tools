@@ -1,5 +1,4 @@
 #If the code outputs nothing, check if there are any emails in the Finances Automation label.
-import os
 import random
 import sys
 from dataclasses import dataclass
@@ -12,13 +11,13 @@ if __name__ == "__main__":
     if str(AUTOMATIONS_DIR) not in sys.path:
         sys.path.insert(0, str(AUTOMATIONS_DIR))
 
-from dotenv import load_dotenv
 from Infrastructure import MasterSheetManager
 from Infrastructure import DriveAPI
 from Infrastructure import SheetAPI
 from Infrastructure import DocAPI
 from Infrastructure import TodoList
 from Infrastructure import DisplayClass
+from Infrastructure.config import return_env_variable
 from Infrastructure.invoiceManager import prepare_invoice, read_invoice_information, invoice_tab_exists
 BASE_DIR = Path(__file__).resolve().parent
 CREDENTIALS_FILE = str(BASE_DIR / "credentials.json")
@@ -29,25 +28,24 @@ Sheets = SheetAPI(CREDENTIALS_FILE=CREDENTIALS_FILE, TOKEN_FILE=TOKEN_FILE)
 Document = DocAPI(CREDENTIALS_FILE=CREDENTIALS_FILE, TOKEN_FILE=TOKEN_FILE)
 Todo = TodoList()
 Display = DisplayClass()
-load_dotenv()
 
 # ----------------------- Controls -----------------------
-EARLY_REGISTRATION_START_DATE = date.fromisoformat(os.environ["EARLY_REGISTRATION_START_DATE"])
-REGULAR_REGISTRATION_START_DATE = date.fromisoformat(os.environ["REGULAR_REGISTRATION_START_DATE"])
-LATE_REGISTRATION_START_DATE = date.fromisoformat(os.environ["LATE_REGISTRATION_START_DATE"])
-REGISTRATION_END_DATE = date.fromisoformat(os.environ["REGISTRATION_END_DATE"])
+EARLY_REGISTRATION_START_DATE = date.fromisoformat(return_env_variable("EARLY_REGISTRATION_START_DATE")) # type: ignore[assignment]
+REGULAR_REGISTRATION_START_DATE = date.fromisoformat(return_env_variable("REGULAR_REGISTRATION_START_DATE")) # type: ignore[assignment]
+LATE_REGISTRATION_START_DATE = date.fromisoformat(return_env_variable("LATE_REGISTRATION_START_DATE")) # type: ignore[assignment]
+REGISTRATION_END_DATE = date.fromisoformat(return_env_variable("REGISTRATION_END_DATE")) # type: ignore[assignment]
 table_name = "Form Response"
-AttendingFolderID = os.getenv("AttendingFolderID")  #change these two when years change.
-NotAttendingFolderID = os.getenv("NotAttendingFolderID")
-template1_independent = os.getenv("template1_independent_invoice_ID") #change these templates every year.
-template2_independent = os.getenv("template2_independent_invoice_ID")
-template3_independent = os.getenv("template3_independent_invoice_ID")
-template1_school = os.getenv("template1_school_invoice_ID")
-template2_school = os.getenv("template2_school_invoice_ID")
-template3_school = os.getenv("template3_school_invoice_ID")
-emailtemplate = os.getenv("emailtemplateID")
-emailfolderID = os.getenv("emailfolderID")
-YearText = os.getenv("YearText")
+AttendingFolderID = return_env_variable("AttendingFolderID")
+NotAttendingFolderID = return_env_variable("NotAttendingFolderID")
+template1_independent = return_env_variable("template1_independent_invoice_ID")
+template2_independent = return_env_variable("template2_independent_invoice_ID")
+template3_independent = return_env_variable("template3_independent_invoice_ID")
+template1_school = return_env_variable("template1_school_invoice_ID")
+template2_school = return_env_variable("template2_school_invoice_ID")
+template3_school = return_env_variable("template3_school_invoice_ID")
+emailtemplate = return_env_variable("emailtemplateID")
+emailfolderID = return_env_variable("emailfolderID")
+YearText = return_env_variable("YearText")
 # -------------------------------------------------------
 
 class InvoiceFolderStatus(Enum):

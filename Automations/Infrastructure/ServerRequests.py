@@ -1,13 +1,11 @@
-import os
 import json
 import time
 import requests
 from urllib.parse import quote
-from dotenv import load_dotenv
 
 from SG_Automations.DataManager import SchoolDelegates
 from Infrastructure import DisplayClass
-load_dotenv()
+from .config import return_env_variable
 Display = DisplayClass()
 
 """Talk to the SCVMUN API's admin routes.
@@ -21,7 +19,7 @@ admin routes. No browser / Turnstile step is involved.
 
 BASE_URL = "https://scvmun.esuhsd.org" # deployment root, no trailing slash
 # Long-lived admin API key from .env; the server exchanges it for a session token.
-ADMIN_API_KEY = os.getenv("ADMIN_API_KEY")
+ADMIN_API_KEY = return_env_variable("ADMIN_API_KEY")
 TIMEOUT = 30 # In seconds
 LOGIN_PATH = "/api/auth/login"
 

@@ -31,7 +31,6 @@ for _path in (str(AUTOMATIONS_DIR), str(SG_DIR)):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from dotenv import load_dotenv; load_dotenv()
 from Infrastructure import DisplayClass, SheetAPI, DocAPI, DriveAPI, GmailAPI
 
 Display = DisplayClass()

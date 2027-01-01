@@ -1,4 +1,3 @@
-import os
 import time
 from collections import Counter
 
@@ -9,12 +8,12 @@ from Infrastructure.invoiceManager import read_invoice_financials
 from Infrastructure.utilities import retry_on_http_error
 from Infrastructure import MasterSheetManager
 from Infrastructure import ServerRequests
+from Infrastructure.config import return_env_variable
 
-from dotenv import load_dotenv; load_dotenv()
-MASTER_SHEET_ID = os.environ["REGISTRATION_SHEET_ID"]
+MASTER_SHEET_ID = return_env_variable("REGISTRATION_SHEET_ID")
 ROSTER_SHEET_NAME = "Sheet1"
-ATTENDING_FOLDER_ID = os.environ["AttendingFolderID"]
-YEAR_FOLDER_NAME = os.environ["YearName"]
+ATTENDING_FOLDER_ID = return_env_variable("AttendingFolderID")
+YEAR_FOLDER_NAME = return_env_variable("YearName")
 
 detected_errors = []
 

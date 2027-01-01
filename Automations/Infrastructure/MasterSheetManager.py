@@ -1,18 +1,13 @@
-import os
 from .GoogleAPIs.SheetsAPIManager import SheetAPI
-from pathlib import Path
-from dotenv import load_dotenv
+from .config import return_env_variable
 try:
     from ..Domain.Schools import SchoolInfo
 except ImportError:  # imported as the top-level `Infrastructure` package
     from Domain.Schools import SchoolInfo
 
-env_path = Path(__file__).resolve().parent.parent
-load_dotenv(dotenv_path=env_path / ".env")
-
-MASTER_SHEET_ID = os.environ["REGISTRATION_SHEET_ID"]
-SCHOOL_INFO_TAB_NAME = os.environ["SCHOOL_INFO_TAB_NAME"]
-FINANCIAL_INFO_TAB_NAME = os.environ["FINANCIAL_INFO_TAB_NAME"]
+MASTER_SHEET_ID = return_env_variable("REGISTRATION_SHEET_ID")
+SCHOOL_INFO_TAB_NAME = return_env_variable("SCHOOL_INFO_TAB_NAME")
+FINANCIAL_INFO_TAB_NAME = return_env_variable("FINANCIAL_INFO_TAB_NAME")
 
 # For your convenience, this is a mapping of the columns in the Google Sheet.
 # Keep the column names the same, as later code depends on the naming being exact.

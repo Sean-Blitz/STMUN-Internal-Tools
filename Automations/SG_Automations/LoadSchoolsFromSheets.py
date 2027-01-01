@@ -18,7 +18,6 @@ All locations are controlled by the block below; set ASK_AT_RUNTIME to override
 them interactively before the run starts.
 """
 
-import os
 import re
 import sys
 import json
@@ -31,8 +30,8 @@ for _path in (str(AUTOMATIONS_DIR), str(SG_DIR)):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from dotenv import load_dotenv; load_dotenv()
 from Infrastructure import DisplayClass, SheetAPI, read_todo_map
+from Infrastructure.config import return_env_variable
 from DataManager import SchoolDelegates, SchoolInformation
 from Infrastructure.ServerRequests import ServerSession
 server = ServerSession()
@@ -84,7 +83,7 @@ GID_RE = re.compile(r"[#&?]gid=(\d+)")
 def _resolve_controls():
     """Turns the module-level controls into a dict, prompting when needed."""
     controls = {
-        "source_sheet_id": SOURCE_SHEET_ID or os.getenv("REGISTRATION_SHEET_ID", ""),
+        "source_sheet_id": SOURCE_SHEET_ID or return_env_variable("REGISTRATION_SHEET_ID"),
         "schools_tab": SCHOOLS_TAB,
         "start_row": START_ROW,
         "delegate_tab": DELEGATE_TAB,

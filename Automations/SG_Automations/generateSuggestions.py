@@ -1,12 +1,10 @@
-import os
 import random
 from collections import Counter
-from dotenv import load_dotenv
 from Infrastructure import DisplayClass
+from Infrastructure.config import return_env_variable
 from SG_Automations.Assignments_Sheets_Adapter import Assignments_to_Sheets
 from DataManager import SchoolDelegates, SchoolInformation, ConferenceInformation
 
-load_dotenv()
 Display = DisplayClass()
 SheetsAPI = Assignments_to_Sheets()
 
@@ -55,7 +53,7 @@ def generate_dictionary_of_suggestions(SchoolInfo: SchoolInformation, Delegates:
             "Lebanon","Luxembourg","Haiti","Paraguay","Panama","Nigeria","Myanmar","Mongolia","Ethiopia","Estonia","Bulgaria","D.R.C.","Qatar","Ecuador",
             "Uruguay","D.P.R.K.","Iran","Israel","Cuba","Costa Rica","Philippines","Lithuania"}
 
-    blacklist = os.getenv("BLACKLIST")
+    blacklist = return_env_variable("BLACKLIST", None)
     if blacklist is not None:
         blacklist = [school.strip() for school in blacklist.lower().split(",") if school.strip()]
     else:

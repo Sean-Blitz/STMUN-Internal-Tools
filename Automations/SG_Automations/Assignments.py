@@ -3,7 +3,6 @@ from SG_Automations.Assignments_Sheets_Adapter import Assignments_to_Sheets, reg
 from Infrastructure import DisplayClass; Display = DisplayClass()
 from Infrastructure import TodoList; Todo = TodoList()
 from difflib import get_close_matches
-from dotenv import load_dotenv; load_dotenv()
 from Infrastructure.ServerRequests import ServerSession; server = ServerSession()
 from SG_Automations import AssignmentsFunctions
 from SG_Automations import RosterConnector

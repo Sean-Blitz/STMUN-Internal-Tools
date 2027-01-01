@@ -1,11 +1,9 @@
-import os
 import re
 import random
 from SG_Automations.Assignments_Sheets_Adapter import Assignments_to_Sheets, interpret_yes_no
 from Infrastructure import DisplayClass
 from Infrastructure import CSV
 from SG_Automations.DataManager import ConferenceInformation, SchoolInformation, SchoolDelegates
-from dotenv import load_dotenv; load_dotenv()
 
 SheetsAPI = Assignments_to_Sheets()
 Display = DisplayClass()

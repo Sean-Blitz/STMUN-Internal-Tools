@@ -2,7 +2,6 @@ from .GoogleAPIs.DriveAPIManager import DriveAPI
 from .GoogleAPIs.SheetsAPIManager import SheetAPI
 from .Display.DisplayManager import DisplayClass
 from .invoiceManager import payment_status_from_financials, read_invoice_financials
-from dotenv import load_dotenv; load_dotenv()
 import re
 
 Display = DisplayClass()
