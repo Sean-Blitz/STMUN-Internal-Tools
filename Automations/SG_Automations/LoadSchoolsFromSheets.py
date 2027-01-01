@@ -34,7 +34,7 @@ for _path in (str(AUTOMATIONS_DIR), str(SG_DIR)):
 from dotenv import load_dotenv; load_dotenv()
 from Infrastructure import DisplayClass, SheetAPI, read_todo_map
 from DataManager import SchoolDelegates, SchoolInformation
-from SG_Automations.ServerRequests import ServerSession
+from Infrastructure.ServerRequests import ServerSession
 server = ServerSession()
 
 Display = DisplayClass()

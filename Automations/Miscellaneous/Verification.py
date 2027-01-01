@@ -5,9 +5,9 @@ from collections import Counter
 from Infrastructure import DisplayClass; Display = DisplayClass()
 from Infrastructure import SheetAPI; SheetsAPI = SheetAPI()
 from Infrastructure import DriveAPI; Drive = DriveAPI()
-from Infrastructure import AirtableAPI; Airtable = AirtableAPI()
 from Infrastructure.invoiceManager import read_invoice_financials
 from Infrastructure.utilities import retry_on_http_error
+from Infrastructure import ServerRequests
 
 from dotenv import load_dotenv; load_dotenv()
 AIRTABLE_BASE_ID = os.environ["AirtableBaseID"]
@@ -18,28 +18,6 @@ ATTENDING_FOLDER_ID = os.environ["AttendingFolderID"]
 YEAR_FOLDER_NAME = os.environ["YearName"]
 
 detected_errors = []
-
-def _to_float(value) -> float:
-    """Converts a numeric Airtable/Sheets value to a float, treating blanks as 0."""
-    if value is None:
-        return 0.0
-    if isinstance(value, (int, float)):
-        return float(value)
-
-    text = str(value).strip()
-    if not text:
-        return 0.0
-
-    negative = text.startswith("(") and text.endswith(")")
-    cleaned = text.replace("$", "").replace(",", "").replace(" ", "")
-    if negative:
-        cleaned = "-" + cleaned.strip("()")
-
-    try:
-        return float(cleaned)
-    except ValueError:
-        detected_errors.append(f"Could not parse numeric value '{value}'.")
-        return 0.0
 
 def _split_country_and_committee(assignments: list, school, storage_type) -> list[tuple[str, str]]:
     separated_assignments = []
@@ -52,35 +30,9 @@ def _split_country_and_committee(assignments: list, school, storage_type) -> lis
         separated_assignments.append((country, committee))
     return separated_assignments
 
-def _fetch_assignments_data_from_airtable() -> dict[str, list[tuple[str, str]]]:
-    COMMITTEE_FIELD_NAME = "Committee Assigned"
-    COUNTRY_FIELD_NAME = "Country"
-    DELEGATE_FIELD_NAME = "Delegate Name"
-    records = Airtable.get_all_records(AIRTABLE_BASE_ID, DELEGATES_TABLE_NAME, [DELEGATE_FIELD_NAME, COUNTRY_FIELD_NAME, COMMITTEE_FIELD_NAME])
-
-    formatted_data = {}
-    for record in records:
-        fields = record.get("fields", {})
-        delegate = fields.get(DELEGATE_FIELD_NAME)
-        country = fields.get(COUNTRY_FIELD_NAME)
-        committee = fields.get(COMMITTEE_FIELD_NAME)
-
-        # Unassigned delegates have no Country or Committee Assigned fields; skip them.
-        if not delegate or not country or not committee:
-            continue
-
-        country = str(country).strip()
-        committee = str(committee).strip()
-        if not country or not committee:
-            continue
-
-        school = str(delegate).split(" - ")[0].strip()  # Assuming the format is "School Name - Delegate Name"
-        if not school:
-            continue
-
-        formatted_data.setdefault(school, []).append((country, committee))
-
-    return formatted_data
+def _fetch_assignments_data_from_MUNSTer() -> dict[str, list[tuple[str, str]]]:
+    session = ServerRequests.ServerSession()
+    return session.get_schools_detail()[0]
 
 def _fetch_data_from_main_google_sheet() -> dict[str, list[tuple[str, str]]]:
     ASSIGNMENT_START_ROW = 3
@@ -149,25 +101,6 @@ def _fetch_data_from_roster_sheet(school_name: str, roster_ID: str) -> list[tupl
     separated_assignments = _split_country_and_committee(assignments, school_name, f"Roster Sheet with ID '{roster_ID}'")
     return separated_assignments
 
-def _fetch_financial_data_from_airtable() -> dict[str, dict[str, float]]:
-    # returns a list of dictionaries, with data inside "fields" key.
-    data = Airtable.get_all_records(AIRTABLE_BASE_ID, "Finance", ["Name", "Balance", "Paid", "Refund (Overall)"])
-
-    formatted_data = {}
-    for record in data:
-        fields = record.get("fields", {})
-        name = str(fields.get("Name", "")).strip()
-        if not name:
-            detected_errors.append("A record in the Airtable Finance table is missing its 'Name' field.")
-            continue
-
-        formatted_data[name] = {
-            "Balance": _to_float(fields.get("Balance")),
-            "Payments": _to_float(fields.get("Paid")),
-            "Refunds": _to_float(fields.get("Refund (Overall)")),
-        }
-    return formatted_data
-
 def _fetch_data_from_invoice(invoice_ID: str) -> dict[str, float]:
     """
     Fetches the financial data from the invoice in Google Drive. Returns a dictionary with keys "Balance", "Payments", and "Refunds", floats as values.
@@ -191,17 +124,17 @@ def _find_all_schools_from_data_sources(*sources: dict[str, list[tuple[str, str]
         all_schools.update(source.keys())
     return all_schools
 
-def _compare_schools_list(airtable_assignments: dict[str, list[tuple[str, str]]], sheet_assignments: dict[str, list[tuple[str, str]]]):
+def _compare_schools_list(MUNSTer_assignments: dict[str, list[tuple[str, str]]], sheet_assignments: dict[str, list[tuple[str, str]]]):
     """Checks if the same school names exist in both Airtable and the Google Sheet. If not, adds an error to detected_errors."""
     # Only schools that actually have at least one assignment are compared here;
     # a school with an empty row on one side is still covered by the per-school
     # missing-data checks below.
-    airtable_schools = {school for school, assignments in airtable_assignments.items() if assignments}
+    MUNSTer_schools = {school for school, assignments in MUNSTer_assignments.items() if assignments}
     sheet_schools = {school for school, assignments in sheet_assignments.items() if assignments}
 
-    for school in sorted(airtable_schools - sheet_schools):
+    for school in sorted(MUNSTer_schools - sheet_schools):
         detected_errors.append(f"School '{school}' has assigned delegates in Airtable but no assignments in the Google Sheet.")
-    for school in sorted(sheet_schools - airtable_schools):
+    for school in sorted(sheet_schools - MUNSTer_schools):
         detected_errors.append(f"School '{school}' has assignments in the Google Sheet but no assigned delegates in Airtable.")
 
 def _compare_assignment_sources(school: str, source_a_name: str, source_a: list[tuple[str, str]], source_b_name: str, source_b: list[tuple[str, str]]):
@@ -215,6 +148,12 @@ def _compare_assignment_sources(school: str, source_a_name: str, source_a: list[
         else:
             unit = "time" if count == 1 else "times"
             detected_errors.append(f"Assignment '{country} ({committee})' for school '{school}' occurs {count} more {unit} in {source_a_name} than in {source_b_name}.")
+
+def _fetch_financial_data_from_main_sheet() -> dict[str, dict[str, float]]:
+    """
+    Returns a list of dictionaries, with data inside "fields" key. Each dictionary has keys "Balance", "Payments", and "Refunds", floats as values.
+    """
+    pass
 
 def verify_integrity_of_assignments():
     """
@@ -234,17 +173,18 @@ def verify_integrity_of_assignments():
         Display.display("Exiting the integrity check.")
         return
 
-    Display.display("Fetching assignments data from Airtable...")
-    airtable_assignments = _fetch_assignments_data_from_airtable()
+
+    Display.display("Fetching assignments data from MUNSTer...")
+    MUNSTer_assignments = _fetch_assignments_data_from_MUNSTer()
     Display.display("Fetching assignments data from the main Google Sheet...")
     sheet_assignments = _fetch_data_from_main_google_sheet()
 
     Display.display("Fetching roster and invoice data from Google Drive...")
-    schools = _find_all_schools_from_data_sources(airtable_assignments, sheet_assignments)
-    _compare_schools_list(airtable_assignments, sheet_assignments)
+    schools = _find_all_schools_from_data_sources(MUNSTer_assignments, sheet_assignments)
+    _compare_schools_list(MUNSTer_assignments, sheet_assignments)
 
-    Display.display("Fetching financial data from Airtable...")
-    airtable_financial_data = _fetch_financial_data_from_airtable()
+    Display.display("Fetching financial data from Sheets...")
+    sheets_financial_data = _fetch_financial_data_from_main_sheet()
     invoices_data = {}
     roster_data = {}
     Display.display("Fetching roster and invoice data from Google Drive (this may take a while)...")
@@ -284,8 +224,8 @@ def verify_integrity_of_assignments():
     Display.display("Comparing data across all available sources...")
     for school in sorted(schools):
         available_sources = []
-        if school in airtable_assignments:
-            available_sources.append(("Airtable", airtable_assignments[school]))
+        if school in MUNSTer_assignments:
+            available_sources.append(("MUNSTer", MUNSTer_assignments[school]))
         if school in sheet_assignments:
             available_sources.append(("Google Sheet", sheet_assignments[school]))
         if school in roster_data:
@@ -301,18 +241,17 @@ def verify_integrity_of_assignments():
 
         # Compare financial data. Missing finance data is an error; a missing or
         # unreadable invoice was already recorded during the fetch loop above.
-        if school not in airtable_financial_data:
-            detected_errors.append(f"School '{school}' has no financial record in the Airtable Finance table.")
+        if school not in sheets_financial_data:
+            detected_errors.append(f"School '{school}' has no financial record in the Sheets Finance table.")
             continue
         if school not in invoices_data:
             continue
 
-        airtable_financial = airtable_financial_data[school]
+        sheets_financial = sheets_financial_data[school]
         invoice_financial = invoices_data[school]
         for key in ["Balance", "Payments", "Refunds"]:
-            if abs(airtable_financial[key] - invoice_financial[key]) > 0.01:  # Allowing a small margin for floating point errors
-                detected_errors.append(f"Financial mismatch for school '{school}': Airtable {key} = {airtable_financial[key]}, Invoice {key} = {invoice_financial[key]}.")
-
+            if abs(sheets_financial[key] - invoice_financial[key]) > 0.01:  # Allowing a small margin for floating point errors
+                detected_errors.append(f"Financial mismatch for school '{school}': Sheets {key} = {sheets_financial[key]}, Invoice {key} = {invoice_financial[key]}.")
     if detected_errors:
         Display.display(f"\nFound {len(detected_errors)} issue(s):")
         for error in detected_errors:

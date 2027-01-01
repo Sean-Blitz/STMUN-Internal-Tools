@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 from Infrastructure.GoogleAPIs.DriveAPIManager import DriveAPI; load_dotenv()
 from Infrastructure import DisplayClass
 from Infrastructure import SheetAPI
-from SG_Automations import ServerRequests
+from Infrastructure import ServerRequests
 from Infrastructure import SlideAPI
 SheetsAPI = SheetAPI()
 Display = DisplayClass()

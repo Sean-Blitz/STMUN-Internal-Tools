@@ -4,7 +4,7 @@ from Infrastructure import DisplayClass; Display = DisplayClass()
 from Infrastructure import TodoList; Todo = TodoList()
 from difflib import get_close_matches
 from dotenv import load_dotenv; load_dotenv()
-from SG_Automations.ServerRequests import ServerSession; server = ServerSession()
+from Infrastructure.ServerRequests import ServerSession; server = ServerSession()
 from SG_Automations import AssignmentsFunctions
 from SG_Automations import RosterConnector
 from SG_Automations import generateSuggestions

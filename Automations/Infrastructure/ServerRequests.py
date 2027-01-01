@@ -1,5 +1,6 @@
 import os
 import json
+import time
 import requests
 from urllib.parse import quote
 from dotenv import load_dotenv
@@ -94,6 +95,8 @@ def get_awards(base_url=BASE_URL, timeout=TIMEOUT):
 SCHOOLS_PATH = "/api/admin/schools"
 HASHES_PATH = "/api/admin/hashes"
 COMMITTEES_PATH = "/api/admin/committees"
+# The admin API rate-limits requests, so space out the per-school lookups.
+REQUEST_DELAY = 2.0
 
 def _admin_headers(token):
     return {
@@ -134,7 +137,7 @@ def _school_request_payload(SchoolInfo) -> dict:
 
     payload = {name: str(value).strip() for name, value in fields.items()}
     payload["payment_status"] = getattr(SchoolInfo, "payment_status", None) or "unpaid"
-    payload["invoiceURL"] = getattr(SchoolInfo, "invoice_url", None)
+    payload["invoiceURL"] = getattr(SchoolInfo, "invoice_url", None) # type: ignore[assignment]
     return payload
 
 def _final_assignments_payload(Delegates: SchoolDelegates) -> dict[str, list[str]]:
@@ -367,3 +370,68 @@ class ServerSession:
                 return None
             removed.append(result)
         return removed
+
+    def get_schools_detail(self, base_url=BASE_URL, timeout=TIMEOUT) -> tuple[dict, dict]:
+        """Fetch the detail of every school from the admin API.
+
+        GET /api/admin/schools gives the school ids; each id is then fetched from
+        GET /api/admin/schools/{school_id}. Requests are spaced out because the
+        server enforces a rate limit.
+
+        Returns ``(assignments, school_details)``:
+
+        - ``assignments`` is ``{school_name: [(country, committee), ...]}``, the
+          shape Verification.py compares against the Google Sheet and rosters.
+        - ``school_details`` is ``{school_name: SchoolDetailResponse}``, keeping the
+          rest of each school's information separate (advisor hash, school fields,
+          delegates with paper status, ...).
+        """
+        base = base_url.rstrip("/")
+
+        list_response = requests.get(
+            f"{base}{SCHOOLS_PATH}",
+            headers=_admin_headers(self.token),
+            timeout=timeout,
+        )
+        if list_response.status_code != 200:
+            raise RuntimeError(
+                f"GET {SCHOOLS_PATH} failed ({list_response.status_code}): {_error_text(list_response)}"
+            )
+        schools = (list_response.json() or {}).get("schools") or []
+
+        assignments = {}
+        school_details = {}
+        for school in schools:
+            school_id = school.get("id")
+            if school_id is None:
+                continue
+
+            # Stay under the server's rate limit between the detail requests.
+            time.sleep(REQUEST_DELAY)
+            response = requests.get(
+                f"{base}{SCHOOLS_PATH}/{school_id}",
+                headers=_admin_headers(self.token),
+                timeout=timeout,
+            )
+            if response.status_code != 200:
+                raise RuntimeError(
+                    f"GET {SCHOOLS_PATH}/{school_id} failed ({response.status_code}): {_error_text(response)}"
+                )
+
+            detail = response.json()
+            school_name = (
+                (detail.get("school") or {}).get("school_name")
+                or school.get("name")
+                or str(school_id)
+            )
+            delegates = detail.get("delegates") or []
+            assignments[school_name] = [
+                (delegate.get("country", ""), delegate.get("committee", ""))
+                for delegate in delegates
+            ]
+            school_details[school_name] = detail
+
+        return assignments, school_details
+
+    # Singular alias for callers that name the per-school endpoint.
+    get_school_detail = get_schools_detail
