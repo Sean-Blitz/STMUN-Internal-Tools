@@ -23,7 +23,12 @@ data_columns = {"A": "registration_date",
                 "M": "head_delegate_name",
                 "N": "head_delegate_phone",
                 "O": "head_delegate_email",
-                "Q": "number_of_delegates"}
+                "Q": "number_of_delegates",
+                "S": "first_preferred_country",
+                "T": "second_preferred_country",
+                "U": "third_preferred_country",
+                "V": "fourth_preferred_country",
+                "W": "fifth_preferred_country",}
 
 def get_school_information(sheet: SheetAPI, school_name: str) -> SchoolInfo:
     """
@@ -55,5 +60,6 @@ def get_school_information(sheet: SheetAPI, school_name: str) -> SchoolInfo:
         head_delegate_name=row_data[9],
         head_delegate_phone=row_data[10],
         head_delegate_email=row_data[11],
-        number_of_delegates=row_data[12]
+        number_of_delegates=row_data[12],
+        preferred_countries=[row_data[13], row_data[14], row_data[15], row_data[16], row_data[17]]
     )

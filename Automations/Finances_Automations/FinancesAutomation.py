@@ -3,6 +3,7 @@ import os
 import random
 import sys
 from dataclasses import dataclass
+from datetime import date
 from enum import Enum
 from pathlib import Path
 
@@ -31,6 +32,10 @@ Display = DisplayClass()
 load_dotenv()
 
 # ----------------------- Controls -----------------------
+EARLY_REGISTRATION_START_DATE = date.fromisoformat(os.environ["EARLY_REGISTRATION_START_DATE"])
+REGULAR_REGISTRATION_START_DATE = date.fromisoformat(os.environ["REGULAR_REGISTRATION_START_DATE"])
+LATE_REGISTRATION_START_DATE = date.fromisoformat(os.environ["LATE_REGISTRATION_START_DATE"])
+REGISTRATION_END_DATE = date.fromisoformat(os.environ["LATE_REGISTRATION_END_DATE"])
 table_name = "Form Response"
 AttendingFolderID = os.getenv("AttendingFolderID")  #change these two when years change.
 NotAttendingFolderID = os.getenv("NotAttendingFolderID")
@@ -293,30 +298,20 @@ def generate_new_invoices():
                     destination_folder_id=yearfolder,
                     new_name=f"Invoice - {school_info.school_name}" + (" - Independent" if independent == "y" else ""))
 
-        if "-" in str(date):
-            splitter = "-"
-        elif "/" in str(date):
-            splitter = "/"
-        else:
-            Display.display("Date format error. Check Airtable.")
-            Display.display("Date: " + str(date))
-            raise ValueError(f"Invalid invoice date from Airtable: {date!r}")
-        month = int(date.split(splitter)[0])
-        day = int(date.split(splitter)[1])
-        year = int(date.split(splitter)[2])
-
-        if (month == 8) or (month == 9):
+        if school_info.registration_date < EARLY_REGISTRATION_START_DATE:
+            raise ValueError(f"Registration date {school_info.registration_date} is before the early registration period. Check environment configurations!")
+        elif school_info.registration_date < REGULAR_REGISTRATION_START_DATE: 
             newInvoice = CreateInvoice(template1_independent if independent == "y" else template1_school, independent)
             invoiceNumber = 1
-        elif (month == 10) or (month == 11) or (month == 12 and day <= 9): 
+        elif school_info.registration_date < LATE_REGISTRATION_START_DATE: 
             newInvoice = CreateInvoice(template2_independent if independent == "y" else template2_school, independent)
             invoiceNumber = 2
-        elif (month == 12 and day >= 10) or (month == 1):
+        elif school_info.registration_date <= REGISTRATION_END_DATE:
             newInvoice = CreateInvoice(template3_independent if independent == "y" else template3_school, independent)
             invoiceNumber = 3
         else:
             Display.display("Today's date error for delegate fee.")
-            raise ValueError(f"No invoice period for date {month}/{day}.")
+            raise ValueError(f"No invoice period for date {school_info.registration_date}. Check environment configurations!")
 
         prepare_invoice(
             Sheets,

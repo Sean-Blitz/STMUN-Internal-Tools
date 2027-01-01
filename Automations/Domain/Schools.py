@@ -5,6 +5,8 @@ from datetime import datetime
 @dataclass()
 class SchoolInfo:
     school_name: str
+    registration_date: datetime # type: ignore[assignment]
+    _registration_date: datetime = field(init=False, repr=False)
     street_address: str
     city: str
     state: str
@@ -41,13 +43,14 @@ class SchoolInfo:
             raise ValueError("Number of delegates must be a string or an integer.")
 
     @property
-    def registration_date(self) -> str:
+    def registration_date(self) -> datetime:
         return self._registration_date
 
     @registration_date.setter
     def registration_date(self, value: str) -> None:
         try:
+            # auto-detects the date format of value and parses it into a datetime object
             parsed_date = parser.parse(value)
-            self._registration_date = parsed_date.strftime("%Y-%m-%d")
+            self._registration_date = parsed_date
         except (ValueError, TypeError):
             raise ValueError("Invalid date format. Please provide a valid date string.")
