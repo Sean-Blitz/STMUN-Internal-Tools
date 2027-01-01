@@ -53,7 +53,7 @@ def generate_dictionary_of_suggestions(SchoolInfo: SchoolInformation, Delegates:
             "Lebanon","Luxembourg","Haiti","Paraguay","Panama","Nigeria","Myanmar","Mongolia","Ethiopia","Estonia","Bulgaria","D.R.C.","Qatar","Ecuador",
             "Uruguay","D.P.R.K.","Iran","Israel","Cuba","Costa Rica","Philippines","Lithuania"}
 
-    blacklist = return_env_variable("BLACKLIST", None)
+    blacklist = return_env_variable("BLACKLIST")
     if blacklist is not None:
         blacklist = [school.strip() for school in blacklist.lower().split(",") if school.strip()]
     else:

@@ -10,5 +10,3 @@ from .todolistManager import TodoList, read_todo_map
 from .GoogleAPIs import SheetsAPIManager
 
 from .Display.DisplayManager import DisplayClass
-
-from .CSV.CSVManager import CSV
